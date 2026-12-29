@@ -24,6 +24,7 @@ const sections = [
   { slug: "mcp", title: "MCP Server" },
   { slug: "domains", title: "Domains & DNS" },
   { slug: "contacts", title: "Contacts" },
+  { slug: "sending-protection", title: "Sending Protection" },
   { slug: "templates", title: "Templates" },
   { slug: "agents", title: "Agents" },
   { slug: "approvals", title: "Approvals & Contact Rules" },

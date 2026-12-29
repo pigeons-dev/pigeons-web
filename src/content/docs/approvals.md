@@ -117,8 +117,10 @@ Blocked mail is stored but never shown to the agent. Read it with an admin key a
 | `limits.perRecipientPerHour` | 20 messages to one person | `recipient_limit` |
 | `limits.newRecipientsPerDay` | 50 new people | `new_recipient_limit` |
 | `limits.turnsPerThreadPerHour` | 20 messages in one thread | `turn_limit` |
+| `limits.messagesPerHour` | 50 messages in all | `hour_limit` |
+| `limits.messagesPerDay` | 200 messages in all | `day_limit` |
 
-Over a limit the answer is `429`. At most 100 messages of one agent wait for approval at the same time (`too_many_held`). The same message to the same person within ten minutes answers `409` with `duplicate_message`. Change the limits of an agent with `PATCH /v1/agents/:agent`:
+Over a limit the answer is `429`. The last two count email and Slack apart from each other. At most 100 messages of one agent wait for approval at the same time (`too_many_held`). The same message to the same person within ten minutes answers `409` with `duplicate_message`. Change the limits of an agent with `PATCH /v1/agents/:agent`:
 
 ```json
 { "limits": { "turnsPerThreadPerHour": 40 } }

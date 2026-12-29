@@ -14,6 +14,7 @@
 - [MCP Server](https://pigeons.dev/docs/mcp/)
 - [Domains & DNS](https://pigeons.dev/docs/domains/)
 - [Contacts](https://pigeons.dev/docs/contacts/)
+- [Sending Protection](https://pigeons.dev/docs/sending-protection/)
 - [Templates](https://pigeons.dev/docs/templates/)
 - [Agents](https://pigeons.dev/docs/agents/)
 - [Approvals & Contact Rules](https://pigeons.dev/docs/approvals/)

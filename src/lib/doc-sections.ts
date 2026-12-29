@@ -33,6 +33,12 @@ export const docSections: DocSection[] = [
     description: "Create, tag, and segment your audience.",
   },
   {
+    slug: "sending-protection",
+    title: "Sending Protection",
+    description:
+      "Suppress bounced addresses, pause bad senders and limit new ones.",
+  },
+  {
     slug: "campaigns",
     title: "Campaigns & Sequences",
     description:

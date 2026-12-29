@@ -16,6 +16,9 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `email.failed` | An email fails to send |
 | `inbox.message.received` | An inbound email arrives at an inbox |
 | `inbox.message.sent` | An outbound email is sent from an inbox |
+| `inbox.message.delivered` | The receiving server accepted a message sent from an inbox |
+| `inbox.message.bounced` | A message sent from an inbox bounced. `recipients` names who did not get it |
+| `inbox.message.complained` | A recipient reported a message sent from an inbox as spam |
 | `message.held` | An agent's message waits for a person to approve it |
 | `message.approved` | A held message was approved and sent |
 | `message.rejected` | A held message was rejected |
@@ -35,6 +38,11 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `contact.unsubscribed` | A contact unsubscribes |
 | `campaign.sent` | A campaign starts sending |
 | `campaign.completed` | A campaign finishes sending to all recipients |
+| `campaign.paused` | A campaign stopped because the organization is paused or its day is full |
+| `suppression.created` | An address was added to the [suppression list](/docs/sending-protection/) |
+| `sending.warning` | Too much of the organization's mail bounced or was reported as spam |
+| `sending.paused` | The organization may not send email until it is resumed |
+| `sending.resumed` | The organization may send email again |
 | `sequence.step.sent` | A sequence step email is sent |
 
 ## Create a Webhook

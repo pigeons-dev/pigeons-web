@@ -981,7 +981,7 @@ POST /v1/api-keys
 | `expiresAt` | `string` | No | ISO 8601 expiration timestamp |
 | `agent` | `string` | No | Handle or ID of an agent. Makes a key that acts as that agent and takes no scopes |
 
-Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `approvals`, `audit`, `stats`, or `*` for all.
+Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `suppressions`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `approvals`, `audit`, `stats`, or `*` for all.
 
 **Response (201):** Includes the full API key in the `key` field. This is the only time the key is returned.
 
