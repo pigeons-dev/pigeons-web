@@ -19,6 +19,19 @@ The request answers `202`, and nothing is sent:
 }
 ```
 
+`why` on the approval says what held the message:
+
+| `why` | Meaning |
+|---|---|
+| `new_recipient` | The agent has not talked to this person before |
+| `sender_not_confirmed` | The person wrote first, but nobody could confirm that the mail came from them |
+| `sender_check_failed` | Mail from this address failed its sender check, so it may be forged |
+| `secret_found` | The message seems to hold a password, a key or a token |
+| `data_in_link` | A link or a picture carries a long piece of data in its address, which would reach the server behind it when the mail is opened |
+| `outside_workspace` | In Slack: people outside your workspace can read it |
+
+The last three hold a message whoever it goes to and whatever the agent's policy is, because they are the ways data leaves when someone has talked an agent into it. An admin key is never held.
+
 The agent can say why it is writing with `reason`, which the person sees, and wait less than the usual 72 hours with `expiresInHours`. It should not send the message again. It can wait for the decision:
 
 ```typescript
