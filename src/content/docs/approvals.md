@@ -116,7 +116,7 @@ Blocked mail is stored but never shown to the agent. Read it with an admin key a
 | `limits.newRecipientsPerDay` | 50 new people | `new_recipient_limit` |
 | `limits.turnsPerThreadPerHour` | 20 messages in one thread | `turn_limit` |
 
-Over a limit the answer is `429`. The same message to the same person within ten minutes answers `409` with `duplicate_message`. Change the limits of an agent with `PATCH /v1/agents/:agent`:
+Over a limit the answer is `429`. At most 100 messages of one agent wait for approval at the same time (`too_many_held`). The same message to the same person within ten minutes answers `409` with `duplicate_message`. Change the limits of an agent with `PATCH /v1/agents/:agent`:
 
 ```json
 { "limits": { "turnsPerThreadPerHour": 40 } }
@@ -133,7 +133,7 @@ Every inbound message says how far to trust it:
 | `stranger` | Verified, and new |
 | `unverified` | The sender could not be confirmed. The address may be forged |
 
-Verified means that DMARC passed. `warnings` lists what looked odd, and never blocks a message:
+Verified means that DMARC passed, and that the message names exactly one sender. `warnings` lists what looked odd, and never blocks a message:
 
 | Warning | Meaning |
 |---|---|

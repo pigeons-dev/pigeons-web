@@ -758,7 +758,7 @@ POST /v1/approvals/:id/cancel
 | Request | Takes |
 |---|---|
 | List | Query: `status` (`pending`, `approved`, `rejected`, `expired`, `canceled`), `agent`, `limit`, `cursor` |
-| Get | Query: `wait`, up to 30 seconds, to answer as soon as there is a decision |
+| Get | Query: `wait`, up to 30 seconds, to answer as soon as there is a decision. One key can have 20 waiting requests |
 | Approve | `allow` (`address` or `domain`), and `subject`, `text` or `html` to change the message first |
 | Reject | `reason`, `block` (`address` or `domain`) |
 
