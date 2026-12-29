@@ -81,12 +81,17 @@ aws ses create-receipt-rule \
     "Enabled": true,
     "Recipients": ["yourdomain.com"],
     "Actions": [
-      {"S3Action": {"BucketName": "pigeons-inbound-yourdomain-com", "ObjectKeyPrefix": "inbound/"}},
-      {"SNSAction": {"TopicArn": "arn:aws:sns:us-east-1:123456789:pigeons-inbound-yourdomain-com", "Encoding": "UTF-8"}}
+      {"S3Action": {
+        "BucketName": "pigeons-inbound-yourdomain-com",
+        "ObjectKeyPrefix": "inbound/",
+        "TopicArn": "arn:aws:sns:us-east-1:123456789012:pigeons-inbound-yourdomain-com"
+      }}
     ],
     "ScanEnabled": true
   }'
 ```
+
+Name the topic inside the S3 action, as above, and add no SNS action. An SNS action carries the whole message, and SES bounces every message over 150 KB when a rule has one. A rule made by `pigeons setup aws` before version 0.2.0 has this fault: run the command again and it is mended.
 
 ### 4. MX record
 

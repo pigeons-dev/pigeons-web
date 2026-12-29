@@ -109,6 +109,8 @@ Properties match on exact equality. All specified properties must match.
 }
 ```
 
+A filter that is not understood is refused with `400`, so a slip never turns into a campaign to everyone. `{"tags": ["vip"]}`, for example, has to be `{"tags": {"contains": "vip"}}`.
+
 #### No filter
 
 Omit `audienceFilter` to target all eligible contacts (those not unsubscribed, bounced, or complained).

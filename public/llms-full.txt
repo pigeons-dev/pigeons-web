@@ -4440,12 +4440,17 @@ aws ses create-receipt-rule \
     "Enabled": true,
     "Recipients": ["yourdomain.com"],
     "Actions": [
-      {"S3Action": {"BucketName": "pigeons-inbound-yourdomain-com", "ObjectKeyPrefix": "inbound/"}},
-      {"SNSAction": {"TopicArn": "arn:aws:sns:us-east-1:123456789:pigeons-inbound-yourdomain-com", "Encoding": "UTF-8"}}
+      {"S3Action": {
+        "BucketName": "pigeons-inbound-yourdomain-com",
+        "ObjectKeyPrefix": "inbound/",
+        "TopicArn": "arn:aws:sns:us-east-1:123456789012:pigeons-inbound-yourdomain-com"
+      }}
     ],
     "ScanEnabled": true
   }'
 ```
+
+Name the topic inside the S3 action, as above, and add no SNS action. An SNS action carries the whole message, and SES bounces every message over 150 KB when a rule has one. A rule made by `pigeons setup aws` before version 0.2.0 has this fault: run the command again and it is mended.
 
 ### 4. MX record
 
@@ -4869,6 +4874,8 @@ Properties match on exact equality. All specified properties must match.
   }
 }
 ```
+
+A filter that is not understood is refused with `400`, so a slip never turns into a campaign to everyone. `{"tags": ["vip"]}`, for example, has to be `{"tags": {"contains": "vip"}}`.
 
 #### No filter
 
@@ -5825,7 +5832,7 @@ The [audit log](/docs/approvals/#audit-log) is a table, not output. It records w
 1. **Put HTTPS in front.** Pigeons serves HTTP. Use a reverse proxy, and set `PIGEONS_TRUST_PROXY`, see [Self-Hosting](/docs/self-hosting/#https).
 2. **Set `PIGEONS_ENCRYPTION_KEY`** before you create webhooks or connect Slack, and keep a copy somewhere else. Without the key, what it encrypted cannot be read again.
 3. **Protect the database.** It holds every message in plain text. Keep it on an encrypted disk, and treat its backups the same way.
-4. **Back it up.** Copy the database file while the server is stopped, or use `sqlite3 pigeons.db ".backup copy.db"` while it runs. An [export](/docs/data/#export) is not a backup.
+4. **Back it up.** Use `sqlite3 pigeons.db ".backup copy.db"` while the server runs. Copying the file is only right when the server is stopped: while it runs, the latest messages are in `pigeons.db-wal` beside it. An [export](/docs/data/#export) is not a backup.
 5. **Close the S3 bucket.** No public access, and a lifecycle rule if received mail should not stay for ever.
 6. **Give AWS only what is needed.** `pigeons setup aws` creates a user with a narrow policy. Do not run the server with an administrator's AWS key.
 7. **Hand out narrow keys.** An agent gets an agent key, a dashboard a read-only key, a script the scopes it needs. Give keys an end date where you can.
