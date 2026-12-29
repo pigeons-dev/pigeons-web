@@ -59,6 +59,7 @@ The [audit log](/docs/approvals/#audit-log) is a table, not output. It records w
 - **Limits.** An agent has [limits](/docs/approvals/#limits) for each recipient, for new recipients, and for everything it sends in an hour and a day.
 - **Reputation.** Bounced addresses are not written to again, and an organization whose mail comes back too often is paused, see [Sending Protection](/docs/sending-protection/).
 - **Your domains only.** On a server with several organizations, a sender address must be on a domain that organization registered. No organization can send as another.
+- **One sender.** The name of a sender cannot read as somebody else's address, and an API call cannot add a `Sender` or `Resent-From` header. SES would send both.
 
 ## Other protections
 

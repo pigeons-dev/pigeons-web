@@ -88,7 +88,7 @@ Send directly with HTML/text, or render a template by slug or ID.
 | `cc` | `string[]` | No | CC recipients |
 | `bcc` | `string[]` | No | BCC recipients |
 | `tags` | `string[]` | No | Tags for filtering |
-| `headers` | `object` | No | Custom email headers |
+| `headers` | `object` | No | Custom email headers. Headers that name a sender or a recipient, such as `From`, `Sender`, `Reply-To`, `Return-Path` and `Resent-From`, are left out |
 | `scheduledAt` | `string` | No | ISO 8601 timestamp for scheduled send |
 | `trackOpens` | `boolean` | No | Override global open tracking for this email |
 
@@ -431,7 +431,7 @@ Creates a campaign in `draft` status.
 | `topicId` | `string` | No | Subscription topic ID for unsubscribe filtering |
 | `templateId` | `string` | No | Template ID or slug |
 | `templateData` | `object` | No | Template variables |
-| `fromName` | `string` | No | Sender display name |
+| `fromName` | `string` | No | Sender display name. An address in it that is not the sender's own is written as `name at domain` |
 | `fromEmail` | `string` | No | Sender email address |
 | `audienceFilter` | `object` | No | Filter to select recipients (see [Audience Filters](#audience-filters)) |
 | `scheduledAt` | `string` | No | ISO 8601 timestamp for scheduled send |
