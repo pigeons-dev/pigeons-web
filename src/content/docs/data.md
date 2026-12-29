@@ -16,6 +16,7 @@ This needs a Pigeons server of version 0.2.0 or later.
 | Finished jobs, what was sent to webhooks, daily sending counts | 30 days | `PIGEONS_RETENTION_DAYS` |
 | Approval links, stored answers to repeated requests | Until they run out, a day at most | |
 | The original file of each received email, with its attachments | For ever, in your S3 bucket | A lifecycle rule on the bucket |
+| Files sent with a message | Content 30 days after sending; name, size and checksum with the message | `PIGEONS_RETENTION_DAYS` |
 
 The server clears out what is too old once a day, and once when it starts.
 

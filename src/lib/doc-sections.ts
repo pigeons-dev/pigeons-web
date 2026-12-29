@@ -76,6 +76,11 @@ export const docSections: DocSection[] = [
     description: "Receive inbound email via webhooks and threading.",
   },
   {
+    slug: "attachments",
+    title: "Attachments",
+    description: "Send files with a message and read the files of received mail.",
+  },
+  {
     slug: "webhooks",
     title: "Webhooks",
     description:

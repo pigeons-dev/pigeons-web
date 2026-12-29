@@ -137,6 +137,9 @@ pigeons agent get atlas
 pigeons agent update atlas --status paused
 pigeons agent messages atlas
 pigeons agent send atlas --to customer@example.com --subject "Hello" --text "Hi"
+pigeons agent send atlas --to customer@example.com --subject "Invoice" --text "Attached" --attach invoice.pdf
+pigeons agent message atlas imsg_abc123...        # one message, with its files
+pigeons agent attachment atlas imsg_abc123... 0   # save a file of it
 pigeons agent delete atlas
 pigeons agent delete-message atlas imsg_abc123...
 pigeons agent delete-thread atlas thr_abc123...

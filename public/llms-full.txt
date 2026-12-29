@@ -458,6 +458,7 @@ Send directly with HTML/text, or render a template by slug or ID.
 | `cc` | `string[]` | No | CC recipients |
 | `bcc` | `string[]` | No | BCC recipients |
 | `tags` | `string[]` | No | Tags for filtering |
+| `attachments` | `object[]` | No | Files to send along, each with `filename`, `content` as base64 and optionally `contentType`. See [Attachments](/docs/attachments/) |
 | `headers` | `object` | No | Custom email headers. Headers that name a sender or a recipient, such as `From`, `Sender`, `Reply-To`, `Return-Path` and `Resent-From`, are left out |
 | `scheduledAt` | `string` | No | ISO 8601 timestamp for scheduled send |
 | `trackOpens` | `boolean` | No | Override global open tracking for this email |
@@ -2325,6 +2326,9 @@ pigeons agent get atlas
 pigeons agent update atlas --status paused
 pigeons agent messages atlas
 pigeons agent send atlas --to customer@example.com --subject "Hello" --text "Hi"
+pigeons agent send atlas --to customer@example.com --subject "Invoice" --text "Attached" --attach invoice.pdf
+pigeons agent message atlas imsg_abc123...        # one message, with its files
+pigeons agent attachment atlas imsg_abc123... 0   # save a file of it
 pigeons agent delete atlas
 pigeons agent delete-message atlas imsg_abc123...
 pigeons agent delete-thread atlas thr_abc123...
@@ -2575,7 +2579,7 @@ Add to your project's `.claude/settings.json` or global settings:
 
 ## Give Each Agent Its Own Key
 
-Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, and the approval, task and Slack tools.
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `get_attachment`, `reply_to_message`, `update_thread_status`, and the approval, task and Slack tools.
 
 Its first message to someone new is [held until a person approves it](/docs/approvals/). The tool result tells the agent that nothing was sent and not to try again. No tool can approve a message.
 
@@ -2610,6 +2614,7 @@ These take an agent handle or an inbox ID.
 | `list_inboxes` | List all agent inboxes |
 | `get_inbox_messages` | Get messages for an inbox, optionally filtered by thread or direction |
 | `get_thread` | Get a full conversation thread |
+| `get_attachment` | Read a file of a message: text as text, a picture as a picture, of anything else the name and size |
 | `reply_to_message` | Send a reply from an inbox, maintaining the conversation thread |
 | `update_thread_status` | Update thread status (open, closed, snoozed) |
 
@@ -4378,22 +4383,153 @@ Paused inboxes still receive email at the SES level, but Pigeons does not store 
 
 ## Message Attachments
 
-Inbound messages with attachments include an `attachments` array:
+A message lists the files that came or went with it, and each can be fetched through the API. A message you send can carry files as well. See [Attachments](/docs/attachments/).
+
+
+============================================================
+Attachments (attachments)
+============================================================
+
+# Attachments
+
+## Overview
+
+An agent can send files with a message and read the files of mail it receives. Files go along with single emails and with mail from an agent or an inbox. Campaigns and sequences do not take them.
+
+This needs a Pigeons server of version 0.2.0 or later.
+
+## Send files
+
+Add `attachments` to a message. Each file has a `filename` and its `content` as base64. `contentType` is taken from the ending of the name when you leave it out.
+
+```bash
+curl -X POST http://localhost:3891/v1/agents/atlas/messages \
+  -H "x-api-key: pgn_agt_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "customer@example.com",
+    "subject": "Your invoice",
+    "text": "Attached.",
+    "attachments": [
+      { "filename": "invoice.pdf", "content": "JVBERi0xLjcK..." }
+    ]
+  }'
+```
+
+The same field works on `POST /v1/emails`, `POST /v1/emails/batch` and `POST /v1/inboxes/:id/messages`. The answer lists the files without their content:
 
 ```json
 {
+  "id": "imsg_abc123...",
   "attachments": [
-    {
-      "filename": "invoice.pdf",
-      "contentType": "application/pdf",
-      "size": 45231,
-      "s3Key": "inbound/attachment/..."
-    }
+    { "id": "att_abc123...", "filename": "invoice.pdf", "contentType": "application/pdf", "size": 45231 }
   ]
 }
 ```
 
-The `s3Key` can be used to download the attachment from the inbound S3 bucket.
+With the SDKs you pass the bytes, and with the CLI the path:
+
+```typescript
+import { readFile } from 'node:fs/promises'
+
+await pigeons.agents.messages.send('atlas', {
+  to: 'customer@example.com',
+  subject: 'Your invoice',
+  text: 'Attached.',
+  attachments: [{ filename: 'invoice.pdf', content: await readFile('invoice.pdf') }],
+})
+```
+
+```python
+pigeons.agents.messages.send("atlas", {
+    "to": "customer@example.com",
+    "subject": "Your invoice",
+    "text": "Attached.",
+    "attachments": [{"filename": "invoice.pdf", "content": open("invoice.pdf", "rb").read()}],
+})
+```
+
+```bash
+pigeons agent send atlas --to customer@example.com --subject "Your invoice" --text "Attached." --attach invoice.pdf
+pigeons send --to customer@example.com --subject "Your invoice" --text "Attached." --attach invoice.pdf
+```
+
+### Limits
+
+| | |
+|---|---|
+| Files in one message | 10 |
+| All files of one message together | 10 MB. A batch may hold 10 MB in all |
+| Filename | 1 to 255 characters, one plain name. No folders, no line breaks, no characters that turn the direction of text |
+| Not sent | Programs, scripts and shortcuts, such as `.exe`, `.bat`, `.js`, `.vbs`, `.lnk` and `.jar`. Mail servers refuse them anyway |
+
+A file that breaks a limit refuses the whole message with `400`, and the code says which: `too_many_attachments`, `attachments_too_large`, `attachment_type_refused` or `invalid_attachment`. Only a few large requests are read at the same time. One too many is answered with `429` and the code `too_many_uploads`, and can be sent again a few seconds later.
+
+### Approval and checks
+
+A message with files goes through the same [policy](/docs/approvals/) as one without. When it is held, its files wait with it. The person who decides sees their names and sizes on the approval page, in Slack and in `pigeons approvals show`, and can open each one from the approval page or with `GET /v1/approvals/:id/attachments/:attachmentId`.
+
+Text files are read like the message: a file with an API key or a password in it holds the message with the reason `secret_found`. That covers `.txt`, `.csv`, `.json`, `.env`, `.yaml` and the like, up to 1 MB of each. Other kinds, such as PDF, Word documents and archives, are not opened. What is inside them is not checked.
+
+## Read the files of a message
+
+A message lists the files that came with it. A received file has its place in the message as its id, starting at `0`:
+
+```json
+{
+  "id": "imsg_abc123...",
+  "direction": "inbound",
+  "attachments": [
+    { "id": "0", "filename": "invoice.pdf", "contentType": "application/pdf", "size": 45231 }
+  ]
+}
+```
+
+Fetch one by that id:
+
+```bash
+curl http://localhost:3891/v1/agents/atlas/messages/imsg_abc123.../attachments/0 \
+  -H "x-api-key: pgn_agt_..." -o invoice.pdf
+```
+
+```typescript
+const file = await pigeons.agents.messages.attachment('atlas', 'imsg_abc123...', '0')
+// file.filename, file.contentType, file.size, file.content (bytes)
+```
+
+```python
+file = pigeons.agents.messages.attachment("atlas", "imsg_abc123...", "0")
+```
+
+```bash
+pigeons agent message atlas imsg_abc123...        # shows the message and its files
+pigeons agent attachment atlas imsg_abc123... 0   # saves the file in this folder
+```
+
+The same call returns a file you sent, by its `att_...` id. `GET /v1/inboxes/:id/messages/:messageId/attachments/:attachmentId` and `GET /v1/emails/:id/attachments/:attachmentId` work the same way.
+
+- **Who may read it.** Whoever may read the message. An agent gets the files of its own mailbox only, and not those of mail that is [blocked or held](/docs/approvals/#mail-that-tries-to-steer-an-agent) until an operator releases it.
+- **Always a download.** A file is served as `application/octet-stream` with `Content-Disposition: attachment`, whatever the sender said it is, so a browser saves it and never shows it as a page of your server. What the sender said is in the `X-Attachment-Content-Type` header and in `contentType`.
+- **From the original.** A received file is taken out of the original message in your S3 bucket each time. If the original is gone, for example by a lifecycle rule, the answer is `404` and says so.
+
+### A file from a stranger
+
+Everything about a received file was chosen by whoever sent it: its name, the kind it claims to be, and what is in it.
+
+- The CLI saves it under its own name in the current folder, for your user only, never over a file that is there, and never as a hidden settings file.
+- The [MCP server](/docs/mcp/) hands a text file to the model with a notice that a stranger wrote it. A picture is shown as a picture. Of anything else, such as a PDF, the model gets the name and size only.
+- A text file in received mail is read for [instructions to the agent](/docs/approvals/#trust-labels) like the message itself. Other kinds are not opened.
+- Do not let an agent open or run a file it did not expect.
+
+## How long files are kept
+
+| File | Kept |
+|---|---|
+| Sent with a message | With the message. Its content is cleared 30 days after sending (`PIGEONS_RETENTION_DAYS`). Name, size and checksum stay |
+| Of a message that waits for approval, or of a scheduled email | Until it is sent, rejected or expires |
+| Received | In the original message in your S3 bucket, as long as that is kept |
+
+Deleting a message, a conversation or a [person](/docs/data/) deletes the sent files with it. An [export](/docs/data/#export) lists files by name, size and checksum, without their content.
 
 
 ============================================================
@@ -5262,6 +5398,7 @@ This needs a Pigeons server of version 0.2.0 or later.
 | Finished jobs, what was sent to webhooks, daily sending counts | 30 days | `PIGEONS_RETENTION_DAYS` |
 | Approval links, stored answers to repeated requests | Until they run out, a day at most | |
 | The original file of each received email, with its attachments | For ever, in your S3 bucket | A lifecycle rule on the bucket |
+| Files sent with a message | Content 30 days after sending; name, size and checksum with the message | `PIGEONS_RETENTION_DAYS` |
 
 The server clears out what is too old once a day, and once when it starts.
 
@@ -5473,7 +5610,7 @@ The [audit log](/docs/approvals/#audit-log) is a table, not output. It records w
 - **An agent that follows what it reads.** The labels and the hold catch the usual attempts to steer an agent by email, not all of them. No such check is reliable, here or anywhere. Give an agent only the tools and the reach it needs, and keep approval on for what must not go wrong.
 - **Someone who has an admin key.** There are no user accounts and no second factor. Whoever holds the key holds the organization.
 - **Someone who can read the disk.** Messages are not encrypted in the database.
-- **Dangerous attachments and links.** Pigeons passes on what SES let through. Do not let an agent open or run what a stranger sent.
+- **Dangerous attachments and links.** Pigeons passes on what SES let through, serves every file as a download, and reads only text files for instructions and credentials. What is inside a PDF, a document or an archive is not checked. Do not let an agent open or run what a stranger sent.
 - **HTML from strangers.** The `html` of a received message is what the sender wrote. Clean it before you show it in a browser.
 - **A sender who is who they say, and lies.** A confirmed sender is not a trustworthy one.
 - **More than one server.** Rate limits, and the guard against repeated requests at the same moment, are kept in the memory of one process.

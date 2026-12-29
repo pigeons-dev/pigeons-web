@@ -88,6 +88,7 @@ Send directly with HTML/text, or render a template by slug or ID.
 | `cc` | `string[]` | No | CC recipients |
 | `bcc` | `string[]` | No | BCC recipients |
 | `tags` | `string[]` | No | Tags for filtering |
+| `attachments` | `object[]` | No | Files to send along, each with `filename`, `content` as base64 and optionally `contentType`. See [Attachments](/docs/attachments/) |
 | `headers` | `object` | No | Custom email headers. Headers that name a sender or a recipient, such as `From`, `Sender`, `Reply-To`, `Return-Path` and `Resent-From`, are left out |
 | `scheduledAt` | `string` | No | ISO 8601 timestamp for scheduled send |
 | `trackOpens` | `boolean` | No | Override global open tracking for this email |

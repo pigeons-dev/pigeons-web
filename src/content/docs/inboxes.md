@@ -245,19 +245,4 @@ Paused inboxes still receive email at the SES level, but Pigeons does not store 
 
 ## Message Attachments
 
-Inbound messages with attachments include an `attachments` array:
-
-```json
-{
-  "attachments": [
-    {
-      "filename": "invoice.pdf",
-      "contentType": "application/pdf",
-      "size": 45231,
-      "s3Key": "inbound/attachment/..."
-    }
-  ]
-}
-```
-
-The `s3Key` can be used to download the attachment from the inbound S3 bucket.
+A message lists the files that came or went with it, and each can be fetched through the API. A message you send can carry files as well. See [Attachments](/docs/attachments/).

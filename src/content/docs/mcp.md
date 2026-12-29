@@ -63,7 +63,7 @@ Add to your project's `.claude/settings.json` or global settings:
 
 ## Give Each Agent Its Own Key
 
-Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, and the approval, task and Slack tools.
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `get_attachment`, `reply_to_message`, `update_thread_status`, and the approval, task and Slack tools.
 
 Its first message to someone new is [held until a person approves it](/docs/approvals/). The tool result tells the agent that nothing was sent and not to try again. No tool can approve a message.
 
@@ -98,6 +98,7 @@ These take an agent handle or an inbox ID.
 | `list_inboxes` | List all agent inboxes |
 | `get_inbox_messages` | Get messages for an inbox, optionally filtered by thread or direction |
 | `get_thread` | Get a full conversation thread |
+| `get_attachment` | Read a file of a message: text as text, a picture as a picture, of anything else the name and size |
 | `reply_to_message` | Send a reply from an inbox, maintaining the conversation thread |
 | `update_thread_status` | Update thread status (open, closed, snoozed) |
 

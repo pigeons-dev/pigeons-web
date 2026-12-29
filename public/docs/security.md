@@ -87,7 +87,7 @@ The [audit log](/docs/approvals/#audit-log) is a table, not output. It records w
 - **An agent that follows what it reads.** The labels and the hold catch the usual attempts to steer an agent by email, not all of them. No such check is reliable, here or anywhere. Give an agent only the tools and the reach it needs, and keep approval on for what must not go wrong.
 - **Someone who has an admin key.** There are no user accounts and no second factor. Whoever holds the key holds the organization.
 - **Someone who can read the disk.** Messages are not encrypted in the database.
-- **Dangerous attachments and links.** Pigeons passes on what SES let through. Do not let an agent open or run what a stranger sent.
+- **Dangerous attachments and links.** Pigeons passes on what SES let through, serves every file as a download, and reads only text files for instructions and credentials. What is inside a PDF, a document or an archive is not checked. Do not let an agent open or run what a stranger sent.
 - **HTML from strangers.** The `html` of a received message is what the sender wrote. Clean it before you show it in a browser.
 - **A sender who is who they say, and lies.** A confirmed sender is not a trustworthy one.
 - **More than one server.** Rate limits, and the guard against repeated requests at the same moment, are kept in the memory of one process.

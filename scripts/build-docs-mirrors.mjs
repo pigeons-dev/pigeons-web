@@ -32,6 +32,7 @@ const sections = [
   { slug: "a2a", title: "Agents on Other Servers" },
   { slug: "slack", title: "Slack" },
   { slug: "inboxes", title: "Inboxes" },
+  { slug: "attachments", title: "Attachments" },
   { slug: "campaigns", title: "Campaigns & Sequences" },
   { slug: "webhooks", title: "Webhooks" },
   { slug: "organizations", title: "Organizations" },

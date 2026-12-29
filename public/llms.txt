@@ -22,6 +22,7 @@
 - [Agents on Other Servers](https://pigeons.dev/docs/a2a/)
 - [Slack](https://pigeons.dev/docs/slack/)
 - [Inboxes](https://pigeons.dev/docs/inboxes/)
+- [Attachments](https://pigeons.dev/docs/attachments/)
 - [Campaigns & Sequences](https://pigeons.dev/docs/campaigns/)
 - [Webhooks](https://pigeons.dev/docs/webhooks/)
 - [Organizations](https://pigeons.dev/docs/organizations/)
