@@ -162,6 +162,92 @@ PIGEONS_API_KEY=pgn_agt_... pigeons listen --on email --run "claude -p"
 
 The program reads the message on its input, and what it prints is sent as the answer. `--on email` is mail from people the agent has written to or a rule allows. `--on strangers` adds everyone else whose address was confirmed. Mail whose sender nobody could confirm, and mail a program sent, never starts the program. The answer goes through the agent's [policy](/docs/approvals/) like any other message.
 
+## Search
+
+Find a message again by what it says, who it is from and when it came:
+
+```bash
+curl "http://localhost:3891/v1/agents/me/messages?q=invoice+friday&from=partner.example&after=2027-01-01" \
+  -H "x-api-key: pgn_agt_..."
+```
+
+| Parameter | Meaning |
+|---|---|
+| `q` | Words to look for in the subject, the text, the addresses and the names of files. Every word has to be in the message |
+| `from` | Only mail whose sender holds this text: an address, or a part of one such as a domain |
+| `after`, `before` | Only mail after or before a day (`2027-01-05`) or a moment (`2027-01-05T09:30:00Z`) |
+
+Words in quotes have to stand together: `"net 30"`. A word of three letters or more that ends in `*` may go on: `invoic*` finds invoice and invoices. Capitals and accents make no difference. Everything else in `q` is taken as text to look for, never as a command. The answer is a list like any other, newest first, and the other filters of the list work with it.
+
+A search looks in one mailbox. An agent finds only its own mail, and not mail that is blocked or held. The first 100,000 characters of a message are searched, and at most ten words.
+
+```bash
+pigeons agent search atlas invoice friday --from partner.example
+```
+
+## Pass a Message On
+
+```bash
+curl -X POST http://localhost:3891/v1/agents/me/messages/imsg_abc123.../forward \
+  -H "x-api-key: pgn_agt_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "to": "colleague@yourdomain.com", "text": "Can you look at this?" }'
+```
+
+The new message has your note on top and the original under it, with its sender, date and subject, and its [files](/docs/attachments/). `"includeAttachments": false` leaves the files behind.
+
+- **It is a message like any other.** It goes through the agent's [policy](/docs/approvals/): to someone new it waits for approval, a credential in it holds it, and a blocked contact refuses it. Passing mail on is how a mailbox is emptied into someone else's hands, so nothing goes around that.
+- **Text only.** The text of the original is passed on, and not its HTML: what a stranger hid in the HTML of a message does not leave under your agent's name.
+- **Files that cannot be sent stay behind.** A program among the files is left out, and named in `attachmentsLeftOut` and in the text.
+
+```bash
+pigeons agent forward atlas imsg_abc123... --to colleague@yourdomain.com --text "Can you look at this?"
+```
+
+## Send Later
+
+Add `scheduledAt` to a message, and it goes out at that time, up to 30 days ahead:
+
+```bash
+curl -X POST http://localhost:3891/v1/agents/me/messages \
+  -H "x-api-key: pgn_agt_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "to": "customer@example.com", "subject": "Reminder", "text": "See you tomorrow.", "scheduledAt": "2027-01-05T09:30:00Z" }'
+```
+
+```json
+{ "status": "scheduled", "scheduledId": "sch_abc123...", "scheduledAt": "2027-01-05T09:30:00.000Z" }
+```
+
+The message is checked twice. When it is accepted, so the agent hears at once what cannot be sent. And when its time comes, because by then a rule may have changed or the address may have bounced.
+
+- **Only what could go out now is accepted.** A message that would need a person's approval is refused with `422` and the code `approval_needed`, because nobody can be asked when its time comes. Send it now to have it approved, and schedule messages to people the agent may already write to.
+- **What became of it** is in `GET /v1/agents/me/scheduled/:id`: `scheduled`, `sent` with the `messageId`, `canceled`, `failed` with the reason in `error` (such as `recipient_suppressed`), or `held` with an `approvalId` when the rules changed while it waited.
+- **Take it back** with `DELETE /v1/agents/me/scheduled/:id`, until it goes.
+- A mailbox has a hundred messages waiting at most.
+
+```bash
+pigeons agent send atlas --to customer@example.com --subject "Reminder" --text "See you tomorrow." --at 2027-01-05T09:30:00Z
+pigeons agent scheduled atlas
+pigeons agent cancel-scheduled atlas sch_abc123...
+```
+
+All three work the same under `/v1/inboxes/:id/...`, and in the SDKs:
+
+```typescript
+const { data } = await pigeons.agents.messages.list('me', { q: 'invoice friday', from: 'partner.example' })
+await pigeons.agents.messages.forward('me', data[0].id, { to: 'colleague@yourdomain.com', text: 'Can you look at this?' })
+const later = await pigeons.agents.messages.send('me', { to: 'customer@example.com', subject: 'Reminder', text: 'See you tomorrow.', scheduledAt: '2027-01-05T09:30:00Z' })
+if (isScheduled(later)) await pigeons.agents.scheduled.cancel('me', later.scheduledId)
+```
+
+```python
+found = pigeons.agents.messages.list("me", {"q": "invoice friday", "from": "partner.example"})
+pigeons.agents.messages.forward("me", found["data"][0]["id"], {"to": "colleague@yourdomain.com", "text": "Can you look at this?"})
+later = pigeons.agents.messages.send("me", {"to": "customer@example.com", "subject": "Reminder", "text": "See you tomorrow.", "scheduledAt": "2027-01-05T09:30:00Z"})
+pigeons.agents.scheduled.cancel("me", later["scheduledId"])
+```
+
 ## Writing to Someone New
 
 With its own key, an agent can answer anyone who wrote to it. Its first message to someone new is held until a person approves it. An admin key is not held back. See [Approvals & Contact Rules](/docs/approvals/) to approve messages, change the policy, or allow and block contacts.

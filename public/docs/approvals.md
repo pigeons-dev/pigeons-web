@@ -164,7 +164,7 @@ Verified means that DMARC passed, or, for a domain without DMARC, that SPF passe
 | `invisible_characters` | The text holds characters that do not show | Yes |
 | `mixed_alphabets` | Words mix Latin letters with look-alikes from other alphabets | Yes |
 | `lookalike_sender` | The sender's domain looks like one the agent knows, without being it | Yes |
-| `check_failed` | The message could not be checked in time | Yes |
+| `check_failed` | The message could not be checked in the time a check is given. A very large message on a slow server can get this | Yes |
 | `parts_differ` | The text part says something else than the HTML part, which is what a person sees | No |
 | `sender_check_failed` | The mail failed DMARC, so replies need approval | No |
 | `reply_to_differs` | Replies would go to another domain than the sender's | No |

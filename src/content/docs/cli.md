@@ -139,6 +139,11 @@ pigeons agent messages atlas
 pigeons agent send atlas --to customer@example.com --subject "Hello" --text "Hi"
 pigeons agent send atlas --to customer@example.com --subject "Invoice" --text "Attached" --attach invoice.pdf
 pigeons agent message atlas imsg_abc123...        # one message, with its files
+pigeons agent search atlas invoice friday --from partner.example
+pigeons agent forward atlas imsg_abc123... --to colleague@yourdomain.com --text "Can you look at this?"
+pigeons agent send atlas --to customer@example.com --subject "Reminder" --text "Tomorrow" --at 2027-01-05T09:30:00Z
+pigeons agent scheduled atlas
+pigeons agent cancel-scheduled atlas sch_abc123...
 pigeons agent attachment atlas imsg_abc123... 0   # save a file of it
 pigeons agent delete atlas
 pigeons agent delete-message atlas imsg_abc123...

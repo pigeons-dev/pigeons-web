@@ -2329,6 +2329,11 @@ pigeons agent messages atlas
 pigeons agent send atlas --to customer@example.com --subject "Hello" --text "Hi"
 pigeons agent send atlas --to customer@example.com --subject "Invoice" --text "Attached" --attach invoice.pdf
 pigeons agent message atlas imsg_abc123...        # one message, with its files
+pigeons agent search atlas invoice friday --from partner.example
+pigeons agent forward atlas imsg_abc123... --to colleague@yourdomain.com --text "Can you look at this?"
+pigeons agent send atlas --to customer@example.com --subject "Reminder" --text "Tomorrow" --at 2027-01-05T09:30:00Z
+pigeons agent scheduled atlas
+pigeons agent cancel-scheduled atlas sch_abc123...
 pigeons agent attachment atlas imsg_abc123... 0   # save a file of it
 pigeons agent delete atlas
 pigeons agent delete-message atlas imsg_abc123...
@@ -2619,7 +2624,7 @@ Add to your project's `.claude/settings.json` or global settings:
 
 ## Give Each Agent Its Own Key
 
-Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `get_attachment`, `reply_to_message`, `update_thread_status`, and the approval, task and Slack tools.
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `search_messages`, `get_thread`, `get_attachment`, `reply_to_message`, `forward_message`, the two tools for scheduled messages, `update_thread_status`, and the approval, task and Slack tools.
 
 Its first message to someone new is [held until a person approves it](/docs/approvals/). The tool result tells the agent that nothing was sent and not to try again. No tool can approve a message.
 
@@ -2655,6 +2660,10 @@ These take an agent handle or an inbox ID.
 | `get_inbox_messages` | Get messages for an inbox, optionally filtered by thread or direction |
 | `get_thread` | Get a full conversation thread |
 | `get_attachment` | Read a file of a message: text as text, a picture as a picture, of anything else the name and size |
+| `search_messages` | Find messages by their words, sender and time |
+| `forward_message` | Pass a message on to someone else, with its files |
+| `list_scheduled_messages` | Messages that wait for their time |
+| `cancel_scheduled_message` | Take one back before it goes |
 | `reply_to_message` | Send a reply from an inbox, maintaining the conversation thread |
 | `update_thread_status` | Update thread status (open, closed, snoozed) |
 
@@ -3631,6 +3640,92 @@ PIGEONS_API_KEY=pgn_agt_... pigeons listen --on email --run "claude -p"
 
 The program reads the message on its input, and what it prints is sent as the answer. `--on email` is mail from people the agent has written to or a rule allows. `--on strangers` adds everyone else whose address was confirmed. Mail whose sender nobody could confirm, and mail a program sent, never starts the program. The answer goes through the agent's [policy](/docs/approvals/) like any other message.
 
+## Search
+
+Find a message again by what it says, who it is from and when it came:
+
+```bash
+curl "http://localhost:3891/v1/agents/me/messages?q=invoice+friday&from=partner.example&after=2027-01-01" \
+  -H "x-api-key: pgn_agt_..."
+```
+
+| Parameter | Meaning |
+|---|---|
+| `q` | Words to look for in the subject, the text, the addresses and the names of files. Every word has to be in the message |
+| `from` | Only mail whose sender holds this text: an address, or a part of one such as a domain |
+| `after`, `before` | Only mail after or before a day (`2027-01-05`) or a moment (`2027-01-05T09:30:00Z`) |
+
+Words in quotes have to stand together: `"net 30"`. A word of three letters or more that ends in `*` may go on: `invoic*` finds invoice and invoices. Capitals and accents make no difference. Everything else in `q` is taken as text to look for, never as a command. The answer is a list like any other, newest first, and the other filters of the list work with it.
+
+A search looks in one mailbox. An agent finds only its own mail, and not mail that is blocked or held. The first 100,000 characters of a message are searched, and at most ten words.
+
+```bash
+pigeons agent search atlas invoice friday --from partner.example
+```
+
+## Pass a Message On
+
+```bash
+curl -X POST http://localhost:3891/v1/agents/me/messages/imsg_abc123.../forward \
+  -H "x-api-key: pgn_agt_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "to": "colleague@yourdomain.com", "text": "Can you look at this?" }'
+```
+
+The new message has your note on top and the original under it, with its sender, date and subject, and its [files](/docs/attachments/). `"includeAttachments": false` leaves the files behind.
+
+- **It is a message like any other.** It goes through the agent's [policy](/docs/approvals/): to someone new it waits for approval, a credential in it holds it, and a blocked contact refuses it. Passing mail on is how a mailbox is emptied into someone else's hands, so nothing goes around that.
+- **Text only.** The text of the original is passed on, and not its HTML: what a stranger hid in the HTML of a message does not leave under your agent's name.
+- **Files that cannot be sent stay behind.** A program among the files is left out, and named in `attachmentsLeftOut` and in the text.
+
+```bash
+pigeons agent forward atlas imsg_abc123... --to colleague@yourdomain.com --text "Can you look at this?"
+```
+
+## Send Later
+
+Add `scheduledAt` to a message, and it goes out at that time, up to 30 days ahead:
+
+```bash
+curl -X POST http://localhost:3891/v1/agents/me/messages \
+  -H "x-api-key: pgn_agt_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "to": "customer@example.com", "subject": "Reminder", "text": "See you tomorrow.", "scheduledAt": "2027-01-05T09:30:00Z" }'
+```
+
+```json
+{ "status": "scheduled", "scheduledId": "sch_abc123...", "scheduledAt": "2027-01-05T09:30:00.000Z" }
+```
+
+The message is checked twice. When it is accepted, so the agent hears at once what cannot be sent. And when its time comes, because by then a rule may have changed or the address may have bounced.
+
+- **Only what could go out now is accepted.** A message that would need a person's approval is refused with `422` and the code `approval_needed`, because nobody can be asked when its time comes. Send it now to have it approved, and schedule messages to people the agent may already write to.
+- **What became of it** is in `GET /v1/agents/me/scheduled/:id`: `scheduled`, `sent` with the `messageId`, `canceled`, `failed` with the reason in `error` (such as `recipient_suppressed`), or `held` with an `approvalId` when the rules changed while it waited.
+- **Take it back** with `DELETE /v1/agents/me/scheduled/:id`, until it goes.
+- A mailbox has a hundred messages waiting at most.
+
+```bash
+pigeons agent send atlas --to customer@example.com --subject "Reminder" --text "See you tomorrow." --at 2027-01-05T09:30:00Z
+pigeons agent scheduled atlas
+pigeons agent cancel-scheduled atlas sch_abc123...
+```
+
+All three work the same under `/v1/inboxes/:id/...`, and in the SDKs:
+
+```typescript
+const { data } = await pigeons.agents.messages.list('me', { q: 'invoice friday', from: 'partner.example' })
+await pigeons.agents.messages.forward('me', data[0].id, { to: 'colleague@yourdomain.com', text: 'Can you look at this?' })
+const later = await pigeons.agents.messages.send('me', { to: 'customer@example.com', subject: 'Reminder', text: 'See you tomorrow.', scheduledAt: '2027-01-05T09:30:00Z' })
+if (isScheduled(later)) await pigeons.agents.scheduled.cancel('me', later.scheduledId)
+```
+
+```python
+found = pigeons.agents.messages.list("me", {"q": "invoice friday", "from": "partner.example"})
+pigeons.agents.messages.forward("me", found["data"][0]["id"], {"to": "colleague@yourdomain.com", "text": "Can you look at this?"})
+later = pigeons.agents.messages.send("me", {"to": "customer@example.com", "subject": "Reminder", "text": "See you tomorrow.", "scheduledAt": "2027-01-05T09:30:00Z"})
+pigeons.agents.scheduled.cancel("me", later["scheduledId"])
+```
+
 ## Writing to Someone New
 
 With its own key, an agent can answer anyone who wrote to it. Its first message to someone new is held until a person approves it. An admin key is not held back. See [Approvals & Contact Rules](/docs/approvals/) to approve messages, change the policy, or allow and block contacts.
@@ -3832,7 +3927,7 @@ Verified means that DMARC passed, or, for a domain without DMARC, that SPF passe
 | `invisible_characters` | The text holds characters that do not show | Yes |
 | `mixed_alphabets` | Words mix Latin letters with look-alikes from other alphabets | Yes |
 | `lookalike_sender` | The sender's domain looks like one the agent knows, without being it | Yes |
-| `check_failed` | The message could not be checked in time | Yes |
+| `check_failed` | The message could not be checked in the time a check is given. A very large message on a slow server can get this | Yes |
 | `parts_differ` | The text part says something else than the HTML part, which is what a person sees | No |
 | `sender_check_failed` | The mail failed DMARC, so replies need approval | No |
 | `reply_to_differs` | Replies would go to another domain than the sender's | No |
@@ -5487,7 +5582,7 @@ This needs a Pigeons server of version 0.2.0 or later.
 | Mail in mailboxes, sent email, Slack messages, tasks | For ever | `messageRetentionDays` of the organization |
 | Contacts, templates, campaigns, rules, the suppression list | Until you delete them | |
 | Audit log | 90 days | `PIGEONS_AUDIT_DAYS` |
-| Finished jobs, what was sent to webhooks, daily sending counts | 30 days | `PIGEONS_RETENTION_DAYS` |
+| Finished jobs, what was sent to webhooks, daily sending counts, scheduled messages that went or were canceled | 30 days | `PIGEONS_RETENTION_DAYS` |
 | Approval links, stored answers to repeated requests | Until they run out, a day at most | |
 | The original file of each received email, with its attachments | For ever, in your S3 bucket | A lifecycle rule on the bucket |
 | Files sent with a message | Content 30 days after sending; name, size and checksum with the message | `PIGEONS_RETENTION_DAYS` |
