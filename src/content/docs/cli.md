@@ -199,11 +199,14 @@ pigeons slack disconnect atlas
 
 ### listen
 
-Start a program for each task an agent is given. `--on` takes `tasks`, `slack` and `external`, separated by commas:
+Start a program for each task, Slack message or email an agent gets. `--on` takes `tasks`, `external`, `slack`, `email` and `strangers`, separated by commas:
 
 ```bash
 PIGEONS_API_KEY=pgn_agt_... pigeons listen --run "claude -p"
+PIGEONS_API_KEY=pgn_agt_... pigeons listen --on email,tasks --run "claude -p"
 ```
+
+`email` is mail from people the agent knows or a rule allows, and `strangers` everyone else whose address was confirmed. See [Wait for New Mail](/docs/agents/#wait-for-new-mail).
 
 ### approvals
 

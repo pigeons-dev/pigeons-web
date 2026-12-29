@@ -110,6 +110,58 @@ const { data: threads } = await pigeons.agents.threads.list('atlas', { status: '
 
 These are the same messages and threads as in the agent's [inbox](/docs/inboxes/), so filters, threading and reply extraction work the same way. The `inbox.message.received` [webhook](/docs/webhooks/) carries the `agent_id`.
 
+## Wait for New Mail
+
+An agent does not need a webhook, or any address the server can reach, to hear of new mail. It asks for what is new and lets the request wait:
+
+```bash
+curl "http://localhost:3891/v1/agents/me/messages?new=true&wait=25" -H "x-api-key: pgn_agt_..."
+```
+
+The answer comes the moment mail arrives, or empty after the time is up, 30 seconds at most. Then the agent asks again. This works from a laptop, a sandbox or behind a firewall.
+
+A received message is new until the agent answers it or takes it:
+
+```bash
+curl -X POST http://localhost:3891/v1/agents/me/messages/imsg_abc123.../take -H "x-api-key: pgn_agt_..."
+```
+
+Taking works once. Of several copies of an agent that wait for the same mailbox, one gets `200` and deals with the message, and the others get `409` with the code `message_taken`.
+
+| Parameter | Meaning |
+|---|---|
+| `new=true` | Only received mail that was not answered or taken |
+| `wait` | Seconds to wait when there is none, up to 30 |
+| `trust` | Only these [trust labels](/docs/approvals/#trust-labels), separated by commas, such as `allowed,known` |
+| `automatic=false` | Leave out out-of-office replies, bounces and mailing lists |
+
+Mail that is blocked, or [held for an operator](/docs/approvals/#mail-that-tries-to-steer-an-agent), does not arrive this way until it is released. A key has twenty waiting requests at a time; one more is answered at once.
+
+```typescript
+for (;;) {
+  const { data } = await pigeons.agents.messages.list('me', { new: true, trust: ['allowed', 'known'], automatic: false, wait: 25 })
+  for (const message of data.reverse()) {
+    await pigeons.agents.messages.take('me', message.id)
+    // read it, and answer with agents.messages.send('me', { inReplyTo: message.id, ... })
+  }
+}
+```
+
+```python
+while True:
+    new = pigeons.agents.messages.list("me", {"new": True, "trust": ["allowed", "known"], "automatic": False, "wait": 25})
+    for message in reversed(new["data"]):
+        pigeons.agents.messages.take("me", message["id"])
+```
+
+To start a program such as a coding agent for each email, with no code at all:
+
+```bash
+PIGEONS_API_KEY=pgn_agt_... pigeons listen --on email --run "claude -p"
+```
+
+The program reads the message on its input, and what it prints is sent as the answer. `--on email` is mail from people the agent has written to or a rule allows. `--on strangers` adds everyone else whose address was confirmed. Mail whose sender nobody could confirm, and mail a program sent, never starts the program. The answer goes through the agent's [policy](/docs/approvals/) like any other message.
+
 ## Writing to Someone New
 
 With its own key, an agent can answer anyone who wrote to it. Its first message to someone new is held until a person approves it. An admin key is not held back. See [Approvals & Contact Rules](/docs/approvals/) to approve messages, change the policy, or allow and block contacts.

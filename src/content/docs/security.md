@@ -50,6 +50,7 @@ The [audit log](/docs/approvals/#audit-log) is a table, not output. It records w
 - **Spam and viruses.** Mail that SES marks as failing its spam or virus scan is not delivered to a mailbox.
 - **Who sent it.** Every message carries a [trust label](/docs/approvals/#trust-labels). A sender counts as confirmed when DMARC passed, or SPF passed for exactly the domain in From. A From line with two addresses, or one made to look like another, is not confirmed.
 - **What it says.** `warnings` marks hidden text, invisible characters, look-alike letters and domains, and text that tells an AI what to do. With `screening: hold`, such mail waits for a person, see [Mail That Tries to Steer an Agent](/docs/approvals/#mail-that-tries-to-steer-an-agent).
+- **How it arrives.** An agent can wait for new mail on a request of its own, so nothing outside has to reach the agent. Mail that is blocked or held never arrives that way.
 - **Who may write.** An agent's [inbound policy and rules](/docs/approvals/#policy-of-an-agent) keep mail from the agent before it reads it. Blocked and held mail is not readable with an agent key by any request.
 
 ## Mail that goes out
