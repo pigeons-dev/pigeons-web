@@ -69,6 +69,7 @@ The [audit log](/docs/approvals/#audit-log) is a table, not output. It records w
 - **Repeated requests.** With an `Idempotency-Key`, a request that is sent twice, or twice at the same moment, runs once.
 - **Rate limits** for each key and route, and for pages that take no key by caller address.
 - **Approval links** are long random values, stored as hashes. They work for a limited time, and the page asks for a click before anything is decided, so a mail scanner that opens links approves nothing.
+- **MCP over HTTP** at `/mcp` asks for a key with every request and keeps nothing between requests. Its tools call the server's own API with that key, so it grants nothing the key does not have.
 - **Open tracking** is off unless you turn it on.
 
 ## What you have to do yourself

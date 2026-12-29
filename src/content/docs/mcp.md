@@ -4,7 +4,43 @@
 
 The Pigeons MCP (Model Context Protocol) server exposes Pigeons operations as tools that LLM agents can call. This lets Claude, GPT, and other agents send emails, manage contacts, read inboxes, and run campaigns through natural language.
 
+There are two ways to connect. Over HTTP, the client points at your Pigeons server and installs nothing. As a local program, the client starts `@pigeons/mcp` itself. The tools are the same.
+
+## Connect over HTTP
+
+A Pigeons server of version 0.2.0 or later answers MCP clients at `/mcp`. Send an API key with every request, as a bearer token:
+
+```bash
+claude mcp add --transport http pigeons https://pigeons.yourdomain.com/mcp \
+  --header "Authorization: Bearer pgn_agt_..."
+```
+
+Or in a client's configuration file:
+
+```json
+{
+  "mcpServers": {
+    "pigeons": {
+      "type": "http",
+      "url": "https://pigeons.yourdomain.com/mcp",
+      "headers": { "Authorization": "Bearer pgn_agt_..." }
+    }
+  }
+}
+```
+
+This is the way for an agent that runs somewhere it cannot install a program, such as a hosted runtime or a sandbox. Any client that speaks MCP's Streamable HTTP transport works. The `x-api-key` header is taken as well.
+
+- **The key decides.** An [agent key](/docs/agents/) gets the tools of that one agent. A read-only key gets the reading tools. Every tool call goes on to the server's own API with the same key, so there is nothing this door opens that the API keeps shut: scopes, policy, approvals and limits all apply.
+- **No session.** Each request is answered by itself, for the key it carries. Nothing is kept between requests, so one key can never meet what another started. `GET` and `DELETE` are answered with `405`.
+- **Limits.** A megabyte for a request, and the rate limit of the key.
+- **Use HTTPS.** The key travels in a header. Put the server behind a reverse proxy with TLS, see [Self-Hosting](/docs/self-hosting/#https).
+
+Turn the endpoint off with `PIGEONS_MCP=false`.
+
 ## Install
+
+To run the tools as a local program instead:
 
 ```bash
 npm install -g @pigeons/mcp
