@@ -80,6 +80,12 @@ curl http://localhost:3891/v1/agents/me/messages -H "x-api-key: pgn_agt_..."
 
 An agent key can read its agent, read and send its mail, and read and update its threads. It can also follow its own approvals, and give and do [tasks](/docs/tasks/). It cannot change the agent, create keys or see other agents. Everything else answers `403`, and other agents answer `404`.
 
+For something that only watches, such as a dashboard or an agent that sorts mail without answering it, make a key that reads and changes nothing. Every request other than `GET` answers `403` with `read_only_key`:
+
+```bash
+pigeons key create --name "atlas dashboard" --agent atlas --read-only
+```
+
 ## Send and Read Mail
 
 ```typescript

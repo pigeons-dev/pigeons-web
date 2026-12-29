@@ -59,7 +59,7 @@ All errors return a consistent JSON shape:
 | 404 | `not_found` | Resource does not exist, or belongs to another organization |
 | 409 | `conflict` | Resource already exists, or the action was already done. `code` can be `duplicate_message`, `approval_closed`, `task_taken` or `task_closed` |
 | 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required`, `no_mailbox`, `slack_not_connected` or `slack_refused` |
-| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit`, `turn_limit`, `task_message_limit`, `agent_task_limit` or `task_limit` |
+| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit`, `turn_limit`, `task_message_limit`, `agent_task_limit` or `task_limit`. After 30 requests with a wrong key in a minute from one address the code is `too_many_failed_attempts`; keys that worked in the last day are not affected |
 | 500 | `internal_error` | Unexpected server error |
 
 ---
@@ -980,6 +980,7 @@ POST /v1/api-keys
 | `scopes` | `string[]` | No | Restrict to specific scopes (omit for full access) |
 | `expiresAt` | `string` | No | ISO 8601 expiration timestamp |
 | `agent` | `string` | No | Handle or ID of an agent. Makes a key that acts as that agent and takes no scopes |
+| `readOnly` | `boolean` | No | Makes a key that reads and changes nothing. Every request other than `GET` answers `403` with `read_only_key` |
 
 Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `suppressions`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `approvals`, `audit`, `stats`, or `*` for all.
 

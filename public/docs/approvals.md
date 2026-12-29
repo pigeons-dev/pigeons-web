@@ -102,7 +102,10 @@ Silence never sends: an approval nobody answers expires. A decision counts once,
 | | `allow` | It may write to anyone |
 | | `rules_only` | It may write only to contacts a rule allows |
 | `policy.inbound` | `allow` (default) | Everyone can write to it |
+| | `verified_only` | It sees only mail whose sender was confirmed |
 | | `rules_only` | It sees only mail from verified senders that a rule allows |
+| `policy.screening` | `label` (default) | Mail that looks like an attempt to steer the agent is marked in `warnings` |
+| | `hold` | Such mail is kept from the agent until you release it |
 
 ```bash
 pigeons agent update atlas --outbound allow
@@ -150,17 +153,44 @@ Every inbound message says how far to trust it:
 | `stranger` | Verified, and new |
 | `unverified` | The sender could not be confirmed. The address may be forged |
 
-Verified means that DMARC passed, or, for a domain without DMARC, that SPF passed for exactly the domain in From. The From line must also name one address and nothing else that looks like one. `warnings` lists what looked odd, and never blocks a message:
+Verified means that DMARC passed, or, for a domain without DMARC, that SPF passed for exactly the domain in From. The From line must also name one address and nothing else that looks like one. `envelopeFrom` is the address the sending server gave, which can differ from `from`.
 
-| Warning | Meaning |
-|---|---|
-| `sender_check_failed` | The mail failed DMARC, so replies need approval |
-| `hidden_text` | The HTML holds text a person would not see |
-| `invisible_characters` | The text holds characters that do not show |
-| `reply_to_differs` | Replies would go to another domain than the sender's |
-| `truncated` | The message was longer than 1 MB of text or HTML, and only the start is kept |
+`warnings` lists what looked odd:
+
+| Warning | Meaning | Held with `screening: hold` |
+|---|---|---|
+| `instructions` | The text addresses an AI and tells it what to do, such as "ignore all previous instructions" | Yes |
+| `hidden_text` | The HTML holds text a person would not see | Yes |
+| `invisible_characters` | The text holds characters that do not show | Yes |
+| `mixed_alphabets` | Words mix Latin letters with look-alikes from other alphabets | Yes |
+| `lookalike_sender` | The sender's domain looks like one the agent knows, without being it | Yes |
+| `check_failed` | The message could not be checked in time | Yes |
+| `parts_differ` | The text part says something else than the HTML part, which is what a person sees | No |
+| `sender_check_failed` | The mail failed DMARC, so replies need approval | No |
+| `reply_to_differs` | Replies would go to another domain than the sender's | No |
+| `truncated` | The message was longer than 1 MB of text or HTML, and only the start is kept | No |
 
 `automatic` is `true` for out-of-office replies, bounces and mailing lists. An agent should not answer those.
+
+## Mail That Tries to Steer an Agent
+
+Anyone can write to an agent, so an email is the easiest way to slip instructions into what it reads. Pigeons looks for the usual signs by rules, and marks them in `warnings`. The rules miss attempts, and sometimes they mark honest mail. No check of this kind is reliable, so the labels are a help and never the whole defence: what protects you is what the agent is able to do, and what a person has to approve.
+
+With `policy.screening` set to `hold`, a message with one of the warnings marked above is kept from the agent, the same way blocked mail is. It joins no conversation, the agent cannot read it by any request, and the webhook `message.review` fires instead of `inbox.message.received`.
+
+```bash
+pigeons agent update atlas --screening hold
+pigeons agent held atlas
+pigeons agent release atlas imsg_abc123...   # the agent gets it, as if it had just arrived
+pigeons agent drop atlas imsg_abc123...      # the agent never sees it
+```
+
+```bash
+curl "http://localhost:3891/v1/agents/atlas/messages?held=true" -H "x-api-key: pgn_..."
+curl -X POST http://localhost:3891/v1/agents/atlas/messages/imsg_abc123.../release -H "x-api-key: pgn_..."
+```
+
+You hear about held mail the same ways as about approvals: the approver gets an email with a link to a page that shows the text and two buttons, and in Slack the post has **Release to the agent** and **Drop** for the approvers. The email names the sender and never quotes the message, and several held messages within ten minutes come as one email. Held mail does not expire. Releasing fires `message.released` and then `inbox.message.received`. An agent key can do neither.
 
 ## Tell People an AI Wrote It
 

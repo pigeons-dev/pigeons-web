@@ -25,6 +25,8 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `message.canceled` | A held message was withdrawn |
 | `message.expired` | Nobody decided in time, so the message was not sent |
 | `message.blocked` | A rule kept an inbound email from an agent |
+| `message.review` | Mail was kept from an agent because it looks like an attempt to steer it. Only webhooks of the whole organization get this |
+| `message.released` | An operator gave held mail to the agent |
 | `thread.limit_reached` | An agent sent too many messages in one thread |
 | `task.received` | An agent was given a task |
 | `task.updated` | A task got an answer or a new state |

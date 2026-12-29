@@ -426,7 +426,7 @@ All errors return a consistent JSON shape:
 | 404 | `not_found` | Resource does not exist, or belongs to another organization |
 | 409 | `conflict` | Resource already exists, or the action was already done. `code` can be `duplicate_message`, `approval_closed`, `task_taken` or `task_closed` |
 | 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required`, `no_mailbox`, `slack_not_connected` or `slack_refused` |
-| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit`, `turn_limit`, `task_message_limit`, `agent_task_limit` or `task_limit` |
+| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit`, `turn_limit`, `task_message_limit`, `agent_task_limit` or `task_limit`. After 30 requests with a wrong key in a minute from one address the code is `too_many_failed_attempts`; keys that worked in the last day are not affected |
 | 500 | `internal_error` | Unexpected server error |
 
 ---
@@ -1347,6 +1347,7 @@ POST /v1/api-keys
 | `scopes` | `string[]` | No | Restrict to specific scopes (omit for full access) |
 | `expiresAt` | `string` | No | ISO 8601 expiration timestamp |
 | `agent` | `string` | No | Handle or ID of an agent. Makes a key that acts as that agent and takes no scopes |
+| `readOnly` | `boolean` | No | Makes a key that reads and changes nothing. Every request other than `GET` answers `403` with `read_only_key` |
 
 Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `suppressions`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `approvals`, `audit`, `stats`, or `*` for all.
 
@@ -3488,6 +3489,12 @@ curl http://localhost:3891/v1/agents/me/messages -H "x-api-key: pgn_agt_..."
 
 An agent key can read its agent, read and send its mail, and read and update its threads. It can also follow its own approvals, and give and do [tasks](/docs/tasks/). It cannot change the agent, create keys or see other agents. Everything else answers `403`, and other agents answer `404`.
 
+For something that only watches, such as a dashboard or an agent that sorts mail without answering it, make a key that reads and changes nothing. Every request other than `GET` answers `403` with `read_only_key`:
+
+```bash
+pigeons key create --name "atlas dashboard" --agent atlas --read-only
+```
+
 ## Send and Read Mail
 
 ```typescript
@@ -3651,7 +3658,10 @@ Silence never sends: an approval nobody answers expires. A decision counts once,
 | | `allow` | It may write to anyone |
 | | `rules_only` | It may write only to contacts a rule allows |
 | `policy.inbound` | `allow` (default) | Everyone can write to it |
+| | `verified_only` | It sees only mail whose sender was confirmed |
 | | `rules_only` | It sees only mail from verified senders that a rule allows |
+| `policy.screening` | `label` (default) | Mail that looks like an attempt to steer the agent is marked in `warnings` |
+| | `hold` | Such mail is kept from the agent until you release it |
 
 ```bash
 pigeons agent update atlas --outbound allow
@@ -3699,17 +3709,44 @@ Every inbound message says how far to trust it:
 | `stranger` | Verified, and new |
 | `unverified` | The sender could not be confirmed. The address may be forged |
 
-Verified means that DMARC passed, or, for a domain without DMARC, that SPF passed for exactly the domain in From. The From line must also name one address and nothing else that looks like one. `warnings` lists what looked odd, and never blocks a message:
+Verified means that DMARC passed, or, for a domain without DMARC, that SPF passed for exactly the domain in From. The From line must also name one address and nothing else that looks like one. `envelopeFrom` is the address the sending server gave, which can differ from `from`.
 
-| Warning | Meaning |
-|---|---|
-| `sender_check_failed` | The mail failed DMARC, so replies need approval |
-| `hidden_text` | The HTML holds text a person would not see |
-| `invisible_characters` | The text holds characters that do not show |
-| `reply_to_differs` | Replies would go to another domain than the sender's |
-| `truncated` | The message was longer than 1 MB of text or HTML, and only the start is kept |
+`warnings` lists what looked odd:
+
+| Warning | Meaning | Held with `screening: hold` |
+|---|---|---|
+| `instructions` | The text addresses an AI and tells it what to do, such as "ignore all previous instructions" | Yes |
+| `hidden_text` | The HTML holds text a person would not see | Yes |
+| `invisible_characters` | The text holds characters that do not show | Yes |
+| `mixed_alphabets` | Words mix Latin letters with look-alikes from other alphabets | Yes |
+| `lookalike_sender` | The sender's domain looks like one the agent knows, without being it | Yes |
+| `check_failed` | The message could not be checked in time | Yes |
+| `parts_differ` | The text part says something else than the HTML part, which is what a person sees | No |
+| `sender_check_failed` | The mail failed DMARC, so replies need approval | No |
+| `reply_to_differs` | Replies would go to another domain than the sender's | No |
+| `truncated` | The message was longer than 1 MB of text or HTML, and only the start is kept | No |
 
 `automatic` is `true` for out-of-office replies, bounces and mailing lists. An agent should not answer those.
+
+## Mail That Tries to Steer an Agent
+
+Anyone can write to an agent, so an email is the easiest way to slip instructions into what it reads. Pigeons looks for the usual signs by rules, and marks them in `warnings`. The rules miss attempts, and sometimes they mark honest mail. No check of this kind is reliable, so the labels are a help and never the whole defence: what protects you is what the agent is able to do, and what a person has to approve.
+
+With `policy.screening` set to `hold`, a message with one of the warnings marked above is kept from the agent, the same way blocked mail is. It joins no conversation, the agent cannot read it by any request, and the webhook `message.review` fires instead of `inbox.message.received`.
+
+```bash
+pigeons agent update atlas --screening hold
+pigeons agent held atlas
+pigeons agent release atlas imsg_abc123...   # the agent gets it, as if it had just arrived
+pigeons agent drop atlas imsg_abc123...      # the agent never sees it
+```
+
+```bash
+curl "http://localhost:3891/v1/agents/atlas/messages?held=true" -H "x-api-key: pgn_..."
+curl -X POST http://localhost:3891/v1/agents/atlas/messages/imsg_abc123.../release -H "x-api-key: pgn_..."
+```
+
+You hear about held mail the same ways as about approvals: the approver gets an email with a link to a page that shows the text and two buttons, and in Slack the post has **Release to the agent** and **Drop** for the approvers. The email names the sender and never quotes the message, and several held messages within ten minutes come as one email. Held mail does not expire. Releasing fires `message.released` and then `inbox.message.received`. An agent key can do neither.
 
 ## Tell People an AI Wrote It
 
@@ -4680,6 +4717,8 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `message.canceled` | A held message was withdrawn |
 | `message.expired` | Nobody decided in time, so the message was not sent |
 | `message.blocked` | A rule kept an inbound email from an agent |
+| `message.review` | Mail was kept from an agent because it looks like an attempt to steer it. Only webhooks of the whole organization get this |
+| `message.released` | An operator gave held mail to the agent |
 | `thread.limit_reached` | An agent sent too many messages in one thread |
 | `task.received` | An agent was given a task |
 | `task.updated` | A task got an answer or a new state |
