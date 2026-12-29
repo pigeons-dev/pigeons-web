@@ -53,7 +53,7 @@ volumes:
 | `PIGEONS_FROM_EMAIL` | Yes | | Default sender email address |
 | `PIGEONS_API_KEY` | No | auto-generated | Pre-set API key instead of auto-generating |
 | `PIGEONS_PLATFORM_KEY` | No | | Turns on several [organizations](/docs/organizations/). `pgn_plat_` and at least 32 characters |
-| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets and [Slack](/docs/slack/) credentials in the database. Slack needs it. Create one with `openssl rand -base64 32` and keep it safe |
+| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets, [Slack](/docs/slack/) credentials and keys for other servers in the database. Slack needs it. Create one with `openssl rand -base64 32` and keep it safe |
 | `PIGEONS_PREVIOUS_ENCRYPTION_KEYS` | No | | Older encryption keys, comma-separated, when you replace the key |
 | `PIGEONS_AUDIT_DAYS` | No | `90` | Days to keep the [audit log](/docs/approvals/) |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
@@ -61,7 +61,7 @@ volumes:
 | `PIGEONS_INBOUND_S3_BUCKET` | No | | S3 bucket for inbound email storage |
 | `PIGEONS_INBOUND_S3_KEY_PREFIX` | No | | S3 key prefix for inbound emails (e.g. `inbound/`) |
 | `PIGEONS_OPEN_TRACKING` | No | `false` | Enable open tracking globally |
-| `PIGEONS_BASE_URL` | No | | Public https URL of this server, used in unsubscribe, approval and open-tracking links |
+| `PIGEONS_BASE_URL` | No | | Public https URL of this server, used in unsubscribe, approval and open-tracking links, and for calls from Slack and [other servers](/docs/a2a/) |
 | `PIGEONS_SNS_TOPIC_ARNS` | No | Topics in your AWS account | Comma-separated SNS topic ARNs the server accepts events and inbound mail from |
 
 ## AWS SES Setup

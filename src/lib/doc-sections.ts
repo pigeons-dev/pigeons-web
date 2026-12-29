@@ -55,6 +55,11 @@ export const docSections: DocSection[] = [
     description: "Let agents give each other work and get results back.",
   },
   {
+    slug: "a2a",
+    title: "Agents on Other Servers",
+    description: "Exchange tasks with outside agents over A2A.",
+  },
+  {
     slug: "slack",
     title: "Slack",
     description: "Give an agent a Slack app of its own.",

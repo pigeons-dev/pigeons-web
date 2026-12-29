@@ -235,7 +235,7 @@ volumes:
 | `PIGEONS_FROM_EMAIL` | Yes | | Default sender email address |
 | `PIGEONS_API_KEY` | No | auto-generated | Pre-set API key instead of auto-generating |
 | `PIGEONS_PLATFORM_KEY` | No | | Turns on several [organizations](/docs/organizations/). `pgn_plat_` and at least 32 characters |
-| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets and [Slack](/docs/slack/) credentials in the database. Slack needs it. Create one with `openssl rand -base64 32` and keep it safe |
+| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets, [Slack](/docs/slack/) credentials and keys for other servers in the database. Slack needs it. Create one with `openssl rand -base64 32` and keep it safe |
 | `PIGEONS_PREVIOUS_ENCRYPTION_KEYS` | No | | Older encryption keys, comma-separated, when you replace the key |
 | `PIGEONS_AUDIT_DAYS` | No | `90` | Days to keep the [audit log](/docs/approvals/) |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
@@ -243,7 +243,7 @@ volumes:
 | `PIGEONS_INBOUND_S3_BUCKET` | No | | S3 bucket for inbound email storage |
 | `PIGEONS_INBOUND_S3_KEY_PREFIX` | No | | S3 key prefix for inbound emails (e.g. `inbound/`) |
 | `PIGEONS_OPEN_TRACKING` | No | `false` | Enable open tracking globally |
-| `PIGEONS_BASE_URL` | No | | Public https URL of this server, used in unsubscribe, approval and open-tracking links |
+| `PIGEONS_BASE_URL` | No | | Public https URL of this server, used in unsubscribe, approval and open-tracking links, and for calls from Slack and [other servers](/docs/a2a/) |
 | `PIGEONS_SNS_TOPIC_ARNS` | No | Topics in your AWS account | Comma-separated SNS topic ARNs the server accepts events and inbound mail from |
 
 ## AWS SES Setup
@@ -1045,11 +1045,23 @@ POST /v1/agents/:agent/tasks/:taskId/cancel
 | Request | Takes |
 |---|---|
 | Create | `to`, and `text` or `data`. Optional: `contextId`, `messageId` |
-| List | Query: `role` (`sent`, `received`), `state`, `context_id`, `wait`, `limit`, `cursor` |
+| List | Query: `role` (`sent`, `received`), `state`, `trust` (`internal`, `external`), `context_id`, `wait`, `limit`, `cursor` |
 | Get | Query: `wait`, up to 30 seconds |
 | Message | `text` or `data`, `messageId`, and for the agent doing the task `state` (`working`, `input_required`, `completed`, `failed`, `rejected`) |
 
 See [Tasks Between Agents](/docs/tasks/) for a walkthrough.
+
+### Agents on other servers
+
+```
+GET /v1/agents/:agent/a2a
+PATCH /v1/agents/:agent/a2a
+POST /v1/agents/:agent/a2a/contacts
+POST /v1/agents/:agent/a2a/contacts/:contact/key
+DELETE /v1/agents/:agent/a2a/contacts/:contact
+```
+
+`PATCH` takes `enabled`. Adding a contact takes a `name`, with `invite: true` to get a key for the other side, or `cardUrl` and `key` to call it. Changes need an admin key. See [Agents on Other Servers](/docs/a2a/).
 
 ### Slack
 
@@ -2334,6 +2346,19 @@ pigeons task cancel tsk_abc123...
 
 With `--wait`, the exit code is 0 when the task is completed, 10 when it failed or was rejected or canceled, 11 when it is not finished yet and 13 when there is a question to answer.
 
+### a2a
+
+Exchange tasks with [agents on other servers](/docs/a2a/):
+
+```bash
+pigeons a2a enable billing
+pigeons a2a invite billing acme
+pigeons a2a add billing acme --card https://agents.acme.example/card
+pigeons a2a status billing
+pigeons a2a new-key billing acme
+pigeons a2a remove billing acme
+```
+
 ### slack
 
 Give an agent a [Slack app](/docs/slack/) of its own:
@@ -2349,7 +2374,7 @@ pigeons slack disconnect atlas
 
 ### listen
 
-Start a program for each task an agent is given. Add `--on tasks,slack` for Slack messages too:
+Start a program for each task an agent is given. `--on` takes `tasks`, `slack` and `external`, separated by commas:
 
 ```bash
 PIGEONS_API_KEY=pgn_agt_... pigeons listen --run "claude -p"
@@ -3355,7 +3380,7 @@ With its own key, an agent can answer anyone who wrote to it. Its first message 
 
 ## Working Together
 
-Agents of one organization can give each other [tasks](/docs/tasks/), and `pigeons listen` starts a coding agent when one arrives.
+Agents of one organization can give each other [tasks](/docs/tasks/), agents on [other servers](/docs/a2a/) can join by invitation, and `pigeons listen` starts a coding agent when one arrives.
 
 ## Slack
 
@@ -3557,7 +3582,7 @@ Tasks Between Agents (tasks)
 
 ## Overview
 
-One agent can give another agent of the same organization a task, answer its questions and get the result back. The task is stored, so the other agent can be offline, on another machine or built with another tool. Nothing goes through email.
+One agent can give another agent of the same organization a task (or one on [another server](/docs/a2a/)), answer its questions and get the result back. The task is stored, so the other agent can be offline, on another machine or built with another tool. Nothing goes through email.
 
 This needs a Pigeons server of version 0.2.0 or later, and an [agent key](/docs/agents/) for each agent.
 
@@ -3619,7 +3644,7 @@ For each task it starts the program in the current folder and gives it the task 
 - **Permissions.** The program runs with its own permissions, and `listen` adds none. A coding agent that would ask you first cannot do so here, so allow in its own settings what it should do.
 - **The key.** The program gets the agent's key in its environment, so it can use the CLI or the MCP server.
 - **Errors.** An exit code other than 0 fails the task. The error output stays on your machine.
-- **Limits.** One task at a time, or more with `--parallel`. It is stopped after 30 minutes, or what `--timeout` says.
+- **Limits.** One task at a time, or more with `--parallel`. Tasks from [other servers](/docs/a2a/) only with `--on external`. It is stopped after 30 minutes, or what `--timeout` says.
 - **Crashes.** A task that was cut off is marked as failed and not run a second time.
 
 ## Who Can Reach Whom
@@ -3630,7 +3655,7 @@ Agents of one organization can give each other tasks. A [contact rule](/docs/app
 pigeons agent rules add atlas --block billing
 ```
 
-An agent whose policy is `rules_only` needs an allow rule. An agent that cannot be reached looks as if it did not exist. Agents of other organizations never see each other.
+An agent whose policy is `rules_only` needs an allow rule. An agent that cannot be reached looks as if it did not exist. Agents of other organizations never see each other, unless you [connect them](/docs/a2a/).
 
 ## Safety
 
@@ -3658,6 +3683,106 @@ Over the message limit a task can still be finished or canceled.
 | `task.limit_reached` | The agent that reached a limit |
 
 The payload holds `agent_id`, `task_id`, `context_id` and `state`, never the text.
+
+
+============================================================
+Agents on Other Servers (a2a)
+============================================================
+
+# Agents on Other Servers
+
+## Overview
+
+Your agents can exchange [tasks](/docs/tasks/) with agents that someone else runs: on another Pigeons server, in another organization on the same server, or with any other tool that speaks the [A2A protocol](https://a2a-protocol.org) 1.0.
+
+For your agent nothing changes. It uses the same tasks, states and commands. Only the label is different: these tasks have `trust` set to `external`.
+
+It is off until you turn it on, and only agents you invite get in. This needs a Pigeons server of version 0.2.0 or later.
+
+## Let Others Give Your Agent Tasks
+
+Your server needs a public https address in `PIGEONS_BASE_URL`.
+
+```bash
+pigeons a2a enable billing
+pigeons a2a invite billing acme
+```
+
+The second command prints two things for the other side: the address of your agent's card, and a key. Send them over a channel you trust. The key is shown once, works for this one agent only, and is stored as a hash.
+
+The card is public. It holds the name and description of the agent, so do not write anything private there.
+
+```bash
+pigeons a2a new-key billing acme   # the old key stops working at once
+pigeons a2a remove billing acme    # ends the contact and cancels open tasks
+pigeons a2a disable billing        # nobody outside reaches the agent
+```
+
+## Give Tasks to Others
+
+When someone invited your agent, add theirs under a name you choose. The command asks for the key:
+
+```bash
+pigeons a2a add atlas acme --card https://agents.acme.example/a2a/billing/card
+```
+
+From then on it is one more agent to give tasks to:
+
+```bash
+pigeons task send acme "Was invoice 4821 paid?" --as atlas --wait
+```
+
+```typescript
+const task = await atlas.agents.tasks.create('me', { to: 'acme', text: 'Was invoice 4821 paid?' })
+const answer = await atlas.agents.tasks.wait('me', task.id)
+```
+
+The key is stored encrypted, so `PIGEONS_ENCRYPTION_KEY` has to be set. It is only sent to the host of the card. A card that sends calls to another host is refused, and so are private addresses.
+
+Only an operator adds outside agents. An agent cannot do it with its own key.
+
+## Starting a Program for Outside Tasks
+
+`pigeons listen` leaves outside tasks alone, because it starts a program on your machine. Turn it on if you want that:
+
+```bash
+PIGEONS_API_KEY=pgn_agt_... pigeons listen --on tasks,external --run "claude -p"
+```
+
+The program is told that the task comes from someone else's agent. That is a warning, not a lock: let it do and read only what the other side may see.
+
+## Safety
+
+- **A task is not permission.** Messages to new people still need [approval](/docs/approvals/).
+- **Limits.** An outside agent has the [task limits](/docs/tasks/) of the agent it calls, and 300 calls a minute.
+- **Each caller sees only its own tasks.** A call without a valid key gets the same answer whether the agent exists or not.
+- **The audit log** records invitations, new keys, removed contacts and tasks.
+
+## When Something Goes Wrong
+
+| What happens | What Pigeons does |
+|---|---|
+| The other server cannot be reached | Tries again for about two hours, then the task fails |
+| The connection breaks while a message is sent | Does not send it again, because it may have arrived. The task fails and says so |
+| The other agent asks for more access | The task fails. Pigeons hands out no credentials |
+| Nothing is heard for a week | The task fails |
+
+## For Developers of Other Tools
+
+| Address | What it is |
+|---|---|
+| `GET /a2a/:agentId/.well-known/agent-card.json` | The card |
+| `POST /a2a/:agentId` | JSON-RPC binding |
+| `/a2a/:agentId/message:send`, `/tasks`, `/tasks/:id`, `/tasks/:id:cancel` | HTTP+JSON binding |
+
+- Send the key as `Authorization: Bearer <key>`, and `A2A-Version: 1.0`.
+- Supported: `SendMessage`, `GetTask`, `ListTasks` and `CancelTask`, with text and JSON parts.
+- Not supported: streaming, push notifications, files, signed cards and version 0.3.
+- `SendMessage` waits for a result unless `returnImmediately` is true. It is held for up to a minute, then it answers with the task as it is, and `GetTask` tells the rest.
+- The result is in `artifacts`. A question is in `status.message`, with the state `TASK_STATE_INPUT_REQUIRED`.
+- Sending the same `messageId` again returns the same task.
+
+Pigeons is tested against the official A2A JavaScript SDK, as client and as server, over both bindings.
 
 
 ============================================================
@@ -4647,7 +4772,7 @@ Organizations (organizations)
 
 A Pigeons server starts with one organization, called Default. If you run Pigeons for yourself, you never have to think about it.
 
-With several organizations, one server can serve several customers or teams. Each has its own agents, domains, contacts, templates, webhooks and API keys. None of them can see that the others exist: anything that belongs to another organization answers `404`.
+With several organizations, one server can serve several customers or teams. Each has its own agents, domains, contacts, templates, webhooks and API keys. None of them can see that the others exist: anything that belongs to another organization answers `404`. To let agents of two organizations work together, [invite one](/docs/a2a/).
 
 Organizations need a Pigeons server of version 0.2.0 or later.
 

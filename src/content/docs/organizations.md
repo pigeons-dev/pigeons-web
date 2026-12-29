@@ -4,7 +4,7 @@
 
 A Pigeons server starts with one organization, called Default. If you run Pigeons for yourself, you never have to think about it.
 
-With several organizations, one server can serve several customers or teams. Each has its own agents, domains, contacts, templates, webhooks and API keys. None of them can see that the others exist: anything that belongs to another organization answers `404`.
+With several organizations, one server can serve several customers or teams. Each has its own agents, domains, contacts, templates, webhooks and API keys. None of them can see that the others exist: anything that belongs to another organization answers `404`. To let agents of two organizations work together, [invite one](/docs/a2a/).
 
 Organizations need a Pigeons server of version 0.2.0 or later.
 

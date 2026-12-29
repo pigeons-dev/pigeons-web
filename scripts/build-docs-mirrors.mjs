@@ -28,6 +28,7 @@ const sections = [
   { slug: "agents", title: "Agents" },
   { slug: "approvals", title: "Approvals & Contact Rules" },
   { slug: "tasks", title: "Tasks Between Agents" },
+  { slug: "a2a", title: "Agents on Other Servers" },
   { slug: "slack", title: "Slack" },
   { slug: "inboxes", title: "Inboxes" },
   { slug: "campaigns", title: "Campaigns & Sequences" },

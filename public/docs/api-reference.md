@@ -682,11 +682,23 @@ POST /v1/agents/:agent/tasks/:taskId/cancel
 | Request | Takes |
 |---|---|
 | Create | `to`, and `text` or `data`. Optional: `contextId`, `messageId` |
-| List | Query: `role` (`sent`, `received`), `state`, `context_id`, `wait`, `limit`, `cursor` |
+| List | Query: `role` (`sent`, `received`), `state`, `trust` (`internal`, `external`), `context_id`, `wait`, `limit`, `cursor` |
 | Get | Query: `wait`, up to 30 seconds |
 | Message | `text` or `data`, `messageId`, and for the agent doing the task `state` (`working`, `input_required`, `completed`, `failed`, `rejected`) |
 
 See [Tasks Between Agents](/docs/tasks/) for a walkthrough.
+
+### Agents on other servers
+
+```
+GET /v1/agents/:agent/a2a
+PATCH /v1/agents/:agent/a2a
+POST /v1/agents/:agent/a2a/contacts
+POST /v1/agents/:agent/a2a/contacts/:contact/key
+DELETE /v1/agents/:agent/a2a/contacts/:contact
+```
+
+`PATCH` takes `enabled`. Adding a contact takes a `name`, with `invite: true` to get a key for the other side, or `cardUrl` and `key` to call it. Changes need an admin key. See [Agents on Other Servers](/docs/a2a/).
 
 ### Slack
 
