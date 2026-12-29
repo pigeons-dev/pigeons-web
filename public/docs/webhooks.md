@@ -27,6 +27,9 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `task.updated` | A task got an answer or a new state |
 | `task.canceled` | A task was withdrawn |
 | `task.limit_reached` | An agent reached a limit on tasks |
+| `slack.message.received` | Someone wrote to an agent in Slack |
+| `slack.message.sent` | An agent wrote in Slack |
+| `slack.disconnected` | An agent's Slack app was removed |
 | `contact.created` | A new contact is created |
 | `contact.updated` | A contact is updated |
 | `contact.unsubscribed` | A contact unsubscribes |

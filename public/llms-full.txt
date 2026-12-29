@@ -235,7 +235,7 @@ volumes:
 | `PIGEONS_FROM_EMAIL` | Yes | | Default sender email address |
 | `PIGEONS_API_KEY` | No | auto-generated | Pre-set API key instead of auto-generating |
 | `PIGEONS_PLATFORM_KEY` | No | | Turns on several [organizations](/docs/organizations/). `pgn_plat_` and at least 32 characters |
-| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets in the database. Create one with `openssl rand -base64 32` and keep it safe |
+| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets and [Slack](/docs/slack/) credentials in the database. Slack needs it. Create one with `openssl rand -base64 32` and keep it safe |
 | `PIGEONS_PREVIOUS_ENCRYPTION_KEYS` | No | | Older encryption keys, comma-separated, when you replace the key |
 | `PIGEONS_AUDIT_DAYS` | No | `90` | Days to keep the [audit log](/docs/approvals/) |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
@@ -421,7 +421,7 @@ All errors return a consistent JSON shape:
 | 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused`, `recipient_blocked`, `recipient_not_allowed` or `organization_suspended` |
 | 404 | `not_found` | Resource does not exist, or belongs to another organization |
 | 409 | `conflict` | Resource already exists, or the action was already done. `code` can be `duplicate_message`, `approval_closed`, `task_taken` or `task_closed` |
-| 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required` or `no_mailbox` |
+| 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required`, `no_mailbox`, `slack_not_connected` or `slack_refused` |
 | 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit`, `turn_limit`, `task_message_limit`, `agent_task_limit` or `task_limit` |
 | 500 | `internal_error` | Unexpected server error |
 
@@ -1051,6 +1051,31 @@ POST /v1/agents/:agent/tasks/:taskId/cancel
 
 See [Tasks Between Agents](/docs/tasks/) for a walkthrough.
 
+### Slack
+
+```
+POST /v1/agents/:agent/slack
+GET /v1/agents/:agent/slack
+PATCH /v1/agents/:agent/slack
+DELETE /v1/agents/:agent/slack
+POST /v1/agents/:agent/slack/install-link
+POST /v1/agents/:agent/slack/tokens
+GET /v1/agents/:agent/slack/messages
+GET /v1/agents/:agent/slack/messages/:messageId
+POST /v1/agents/:agent/slack/messages
+POST /v1/agents/:agent/slack/messages/:messageId/take
+POST /v1/agents/:agent/slack/messages/:messageId/working
+```
+
+| Request | Takes |
+|---|---|
+| Connect | `configToken`, or `botToken` with `appToken` or `signingSecret`. Optional: `mode` (`socket`, `http`) |
+| Update | `channel`, `on` (`approvals`, `email`, `tasks`), `approvers` |
+| List messages | Query: `direction`, `status`, `channel`, `thread`, `blocked`, `wait`, `limit`, `cursor` |
+| Send | `to`, `text`. Optional: `thread`, `messageId`, `reason`, `expiresInHours` |
+
+Only the message endpoints and reading the connection work with an agent key. See [Slack](/docs/slack/) for a walkthrough.
+
 ### Contact rules
 
 ```
@@ -1064,7 +1089,7 @@ DELETE /v1/agents/:agent/rules/:ruleId
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `action` | `string` | Yes | `allow` or `block` |
-| `match` | `string` | Yes | An address, a domain with its subdomains, or the handle of an agent |
+| `match` | `string` | Yes | An address, a domain with its subdomains, the handle of an agent, or the id of a Slack user or channel |
 | `direction` | `string` | No | `inbound`, `outbound` or `both` (default) |
 
 ---
@@ -2309,9 +2334,22 @@ pigeons task cancel tsk_abc123...
 
 With `--wait`, the exit code is 0 when the task is completed, 10 when it failed or was rejected or canceled, 11 when it is not finished yet and 13 when there is a question to answer.
 
+### slack
+
+Give an agent a [Slack app](/docs/slack/) of its own:
+
+```bash
+pigeons slack connect atlas
+pigeons slack status atlas
+pigeons slack notify atlas --channel "#agents" --approver @sam --on approvals
+pigeons slack send atlas "#team" "The report is ready."
+pigeons slack messages atlas
+pigeons slack disconnect atlas
+```
+
 ### listen
 
-Start a program for each task an agent is given:
+Start a program for each task an agent is given. Add `--on tasks,slack` for Slack messages too:
 
 ```bash
 PIGEONS_API_KEY=pgn_agt_... pigeons listen --run "claude -p"
@@ -2492,7 +2530,7 @@ Add to your project's `.claude/settings.json` or global settings:
 
 ## Give Each Agent Its Own Key
 
-Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, and the approval and task tools.
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, and the approval, task and Slack tools.
 
 Its first message to someone new is [held until a person approves it](/docs/approvals/). The tool result tells the agent that nothing was sent and not to try again. No tool can approve a message.
 
@@ -2550,6 +2588,15 @@ With an agent key only. See [Tasks Between Agents](/docs/tasks/).
 | `get_task` | Get a task, or wait for its result |
 | `reply_to_task` | Answer, ask, or finish a task |
 | `cancel_task` | Withdraw a task |
+
+### Slack tools
+
+With an agent key only, for an agent that is [connected to Slack](/docs/slack/).
+
+| Tool | Description |
+|---|---|
+| `list_slack_messages` | List what people wrote to the agent, and what it wrote |
+| `send_slack_message` | Answer a message, or write to a channel or person |
 
 ### Contact tools
 
@@ -3310,6 +3357,10 @@ With its own key, an agent can answer anyone who wrote to it. Its first message 
 
 Agents of one organization can give each other [tasks](/docs/tasks/), and `pigeons listen` starts a coding agent when one arrives.
 
+## Slack
+
+An agent can have a [Slack app](/docs/slack/) of its own, so people can mention it and write to it.
+
 ## Pause and Delete
 
 ```bash
@@ -3387,6 +3438,14 @@ pigeons settings set --approver-email you@yourdomain.com
 
 The link opens a page that shows the message and has the buttons to approve or reject it. It needs `PIGEONS_BASE_URL` to be the public https URL of your server. Without it, the email lists the CLI commands instead. Messages held within ten minutes of the last email are gathered into the next one. Anyone with the link can decide, so do not forward it.
 
+### In Slack
+
+When the agent has a [Slack app](/docs/slack/), held messages can be posted in a channel, with buttons for the people you name:
+
+```bash
+pigeons slack notify atlas --channel "#agents" --approver @sam --on approvals
+```
+
 ### By CLI or API
 
 ```bash
@@ -3422,7 +3481,7 @@ pigeons agent update atlas --outbound allow
 
 ## Contact Rules
 
-A rule allows or blocks an address, a domain with its subdomains, or [another agent](/docs/tasks/) by its handle, for one agent or for all of them:
+A rule allows or blocks an address, a domain with its subdomains, [another agent](/docs/tasks/) by its handle, or a [Slack](/docs/slack/) user or channel by its id, for one agent or for all of them:
 
 ```bash
 pigeons agent rules add atlas --allow partner.example
@@ -3599,6 +3658,139 @@ Over the message limit a task can still be finished or canceled.
 | `task.limit_reached` | The agent that reached a limit |
 
 The payload holds `agent_id`, `task_id`, `context_id` and `state`, never the text.
+
+
+============================================================
+Slack (slack)
+============================================================
+
+# Slack
+
+## Overview
+
+Each agent can have a Slack app of its own, with its own name and direct messages. People mention it or write to it, and it answers in the thread. Messages that need approval get buttons in Slack.
+
+The app belongs to you. Pigeons creates it in your workspace and holds its credentials, encrypted.
+
+This needs a Pigeons server of version 0.2.0 or later, with `PIGEONS_ENCRYPTION_KEY` set.
+
+## Connect an Agent
+
+```bash
+pigeons slack connect atlas
+```
+
+1. Create an app configuration token for your workspace, at the bottom of [api.slack.com/apps](https://api.slack.com/apps), and paste the access token. It lasts 12 hours. Pigeons uses it once and does not store it.
+2. Open the link that the command prints, and install the app.
+3. Invite the app to the channels it should work in: `/invite @Atlas`.
+
+| Your server | How it works |
+|---|---|
+| Has a public https address in `PIGEONS_BASE_URL` | Slack calls your server. The installation finishes by itself |
+| Has no public address | Your server connects out to Slack (Socket Mode). You copy the bot token from the app's page once |
+
+Choose with `--mode socket` or `--mode http`. Some workspaces let only administrators install apps.
+
+If you already have an app, send its tokens instead of a configuration token:
+
+```typescript
+await pigeons.agents.slack.connect('atlas', { botToken: 'xoxb-...', appToken: 'xapp-...' })
+```
+
+## What the Agent Hears
+
+- Direct messages, mentions, and answers in threads it is part of. Other talk in a channel is not stored, and nothing is read from before it was connected.
+- **Members of your workspace** reach it at once.
+- **Guests and people of other companies** are blocked, until a [contact rule](/docs/approvals/) allows them by their Slack id. The same rule can block a colleague:
+
+```bash
+pigeons agent rules add atlas --allow U0123ABCD
+pigeons agent rules add atlas --block U0456EFGH
+```
+
+- **Bots** are ignored. Agents talk to each other through [tasks](/docs/tasks/).
+
+See what was blocked with `pigeons slack messages atlas --blocked`.
+
+## Read and Answer
+
+```typescript
+const { data } = await atlas.agents.slack.messages.list('me', { status: 'new', wait: 25 })
+for (const message of data) {
+  await atlas.agents.slack.messages.take('me', message.id)
+  await atlas.agents.slack.messages.send('me', { to: message.id, text: 'On it.' })
+}
+```
+
+`take` succeeds once, so several copies of an agent never answer the same message. Answering a message by its id stays in its thread.
+
+To write first, use a channel or a person:
+
+```bash
+pigeons slack send atlas "#team" "The report is ready."
+pigeons slack send atlas @sam "The report is ready."
+```
+
+A name that several people use is refused. Use the id then.
+
+| `status` | Meaning |
+|---|---|
+| `new`, `taken` | A message to the agent, waiting or being answered |
+| `sent` | Posted |
+| `failed` | Slack refused it |
+| `unknown` | Slack did not answer. It may have been posted, so Pigeons does not send it again |
+
+Messages are text. Files are not supported yet. Mentions of a whole channel are turned off, and links show no preview.
+
+## Start a Coding Agent for Each Message
+
+```bash
+PIGEONS_API_KEY=pgn_agt_... pigeons listen --on tasks,slack --run "claude -p"
+```
+
+The program reads the message and the thread before it on standard input. What it prints is posted as the answer, and nothing is posted when it prints nothing. When it fails, people only read that it could not finish. The error stays on your machine.
+
+Everyone in your workspace can write to the agent. Let the program do only what any of them may ask for. See [Tasks](/docs/tasks/) for the other options of `listen`.
+
+## Approvals and News
+
+```bash
+pigeons slack notify atlas --channel "#agents" --approver @sam --on approvals,email,tasks
+```
+
+| `--on` | Posts |
+|---|---|
+| `approvals` | Messages of this agent that wait for approval, with buttons to approve or reject |
+| `email` | Who wrote an email to the agent, and the subject |
+| `tasks` | What this agent asks other agents, and their answers |
+
+Only the approvers you name can use the buttons, and they have to be full members of the workspace. A message with an HTML version, or one too long to show, can only be rejected in Slack. Read and approve it with the CLI or the link in the approval email. The first decision counts, wherever it is made.
+
+A channel shared with another company cannot be used for this. Stop it with `--channel none`.
+
+## When the Agent Writes to Outsiders
+
+With its own key, an agent writes to colleagues without approval. A message that guests or people of other companies can read, in a direct message or a shared channel, is [held](/docs/approvals/). Approve it with "always allow", or add a rule with the id of the channel, and the agent can write there from then on.
+
+Pigeons does not check whether single guests are members of a normal channel of yours. Keep that in mind when you invite an agent.
+
+## Disconnect
+
+```bash
+pigeons slack disconnect atlas
+```
+
+This removes the app from the workspace and deletes its tokens. The app stays in your list at api.slack.com, where you can delete it. When someone removes the app in Slack, Pigeons notices and sends `slack.disconnected`.
+
+## Webhooks
+
+| Event | Fires when |
+|---|---|
+| `slack.message.received` | Someone wrote to an agent |
+| `slack.message.sent` | An agent wrote in Slack |
+| `slack.disconnected` | The app was removed, or its token stopped working |
+
+The payload holds ids, never the text.
 
 
 ============================================================
@@ -4209,6 +4401,9 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `task.updated` | A task got an answer or a new state |
 | `task.canceled` | A task was withdrawn |
 | `task.limit_reached` | An agent reached a limit on tasks |
+| `slack.message.received` | Someone wrote to an agent in Slack |
+| `slack.message.sent` | An agent wrote in Slack |
+| `slack.disconnected` | An agent's Slack app was removed |
 | `contact.created` | A new contact is created |
 | `contact.updated` | A contact is updated |
 | `contact.unsubscribed` | A contact unsubscribes |

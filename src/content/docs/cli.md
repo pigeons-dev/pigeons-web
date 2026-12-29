@@ -166,9 +166,22 @@ pigeons task cancel tsk_abc123...
 
 With `--wait`, the exit code is 0 when the task is completed, 10 when it failed or was rejected or canceled, 11 when it is not finished yet and 13 when there is a question to answer.
 
+### slack
+
+Give an agent a [Slack app](/docs/slack/) of its own:
+
+```bash
+pigeons slack connect atlas
+pigeons slack status atlas
+pigeons slack notify atlas --channel "#agents" --approver @sam --on approvals
+pigeons slack send atlas "#team" "The report is ready."
+pigeons slack messages atlas
+pigeons slack disconnect atlas
+```
+
 ### listen
 
-Start a program for each task an agent is given:
+Start a program for each task an agent is given. Add `--on tasks,slack` for Slack messages too:
 
 ```bash
 PIGEONS_API_KEY=pgn_agt_... pigeons listen --run "claude -p"

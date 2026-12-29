@@ -55,6 +55,11 @@ export const docSections: DocSection[] = [
     description: "Let agents give each other work and get results back.",
   },
   {
+    slug: "slack",
+    title: "Slack",
+    description: "Give an agent a Slack app of its own.",
+  },
+  {
     slug: "inboxes",
     title: "Inboxes",
     description: "Receive inbound email via webhooks and threading.",

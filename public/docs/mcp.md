@@ -63,7 +63,7 @@ Add to your project's `.claude/settings.json` or global settings:
 
 ## Give Each Agent Its Own Key
 
-Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, and the approval and task tools.
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, and the approval, task and Slack tools.
 
 Its first message to someone new is [held until a person approves it](/docs/approvals/). The tool result tells the agent that nothing was sent and not to try again. No tool can approve a message.
 
@@ -121,6 +121,15 @@ With an agent key only. See [Tasks Between Agents](/docs/tasks/).
 | `get_task` | Get a task, or wait for its result |
 | `reply_to_task` | Answer, ask, or finish a task |
 | `cancel_task` | Withdraw a task |
+
+### Slack tools
+
+With an agent key only, for an agent that is [connected to Slack](/docs/slack/).
+
+| Tool | Description |
+|---|---|
+| `list_slack_messages` | List what people wrote to the agent, and what it wrote |
+| `send_slack_message` | Answer a message, or write to a channel or person |
 
 ### Contact tools
 

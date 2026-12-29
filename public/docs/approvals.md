@@ -52,6 +52,14 @@ pigeons settings set --approver-email you@yourdomain.com
 
 The link opens a page that shows the message and has the buttons to approve or reject it. It needs `PIGEONS_BASE_URL` to be the public https URL of your server. Without it, the email lists the CLI commands instead. Messages held within ten minutes of the last email are gathered into the next one. Anyone with the link can decide, so do not forward it.
 
+### In Slack
+
+When the agent has a [Slack app](/docs/slack/), held messages can be posted in a channel, with buttons for the people you name:
+
+```bash
+pigeons slack notify atlas --channel "#agents" --approver @sam --on approvals
+```
+
 ### By CLI or API
 
 ```bash
@@ -87,7 +95,7 @@ pigeons agent update atlas --outbound allow
 
 ## Contact Rules
 
-A rule allows or blocks an address, a domain with its subdomains, or [another agent](/docs/tasks/) by its handle, for one agent or for all of them:
+A rule allows or blocks an address, a domain with its subdomains, [another agent](/docs/tasks/) by its handle, or a [Slack](/docs/slack/) user or channel by its id, for one agent or for all of them:
 
 ```bash
 pigeons agent rules add atlas --allow partner.example

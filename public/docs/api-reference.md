@@ -58,7 +58,7 @@ All errors return a consistent JSON shape:
 | 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused`, `recipient_blocked`, `recipient_not_allowed` or `organization_suspended` |
 | 404 | `not_found` | Resource does not exist, or belongs to another organization |
 | 409 | `conflict` | Resource already exists, or the action was already done. `code` can be `duplicate_message`, `approval_closed`, `task_taken` or `task_closed` |
-| 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required` or `no_mailbox` |
+| 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required`, `no_mailbox`, `slack_not_connected` or `slack_refused` |
 | 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit`, `turn_limit`, `task_message_limit`, `agent_task_limit` or `task_limit` |
 | 500 | `internal_error` | Unexpected server error |
 
@@ -688,6 +688,31 @@ POST /v1/agents/:agent/tasks/:taskId/cancel
 
 See [Tasks Between Agents](/docs/tasks/) for a walkthrough.
 
+### Slack
+
+```
+POST /v1/agents/:agent/slack
+GET /v1/agents/:agent/slack
+PATCH /v1/agents/:agent/slack
+DELETE /v1/agents/:agent/slack
+POST /v1/agents/:agent/slack/install-link
+POST /v1/agents/:agent/slack/tokens
+GET /v1/agents/:agent/slack/messages
+GET /v1/agents/:agent/slack/messages/:messageId
+POST /v1/agents/:agent/slack/messages
+POST /v1/agents/:agent/slack/messages/:messageId/take
+POST /v1/agents/:agent/slack/messages/:messageId/working
+```
+
+| Request | Takes |
+|---|---|
+| Connect | `configToken`, or `botToken` with `appToken` or `signingSecret`. Optional: `mode` (`socket`, `http`) |
+| Update | `channel`, `on` (`approvals`, `email`, `tasks`), `approvers` |
+| List messages | Query: `direction`, `status`, `channel`, `thread`, `blocked`, `wait`, `limit`, `cursor` |
+| Send | `to`, `text`. Optional: `thread`, `messageId`, `reason`, `expiresInHours` |
+
+Only the message endpoints and reading the connection work with an agent key. See [Slack](/docs/slack/) for a walkthrough.
+
 ### Contact rules
 
 ```
@@ -701,7 +726,7 @@ DELETE /v1/agents/:agent/rules/:ruleId
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `action` | `string` | Yes | `allow` or `block` |
-| `match` | `string` | Yes | An address, a domain with its subdomains, or the handle of an agent |
+| `match` | `string` | Yes | An address, a domain with its subdomains, the handle of an agent, or the id of a Slack user or channel |
 | `direction` | `string` | No | `inbound`, `outbound` or `both` (default) |
 
 ---

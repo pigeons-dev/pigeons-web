@@ -53,7 +53,7 @@ volumes:
 | `PIGEONS_FROM_EMAIL` | Yes | | Default sender email address |
 | `PIGEONS_API_KEY` | No | auto-generated | Pre-set API key instead of auto-generating |
 | `PIGEONS_PLATFORM_KEY` | No | | Turns on several [organizations](/docs/organizations/). `pgn_plat_` and at least 32 characters |
-| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets in the database. Create one with `openssl rand -base64 32` and keep it safe |
+| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets and [Slack](/docs/slack/) credentials in the database. Slack needs it. Create one with `openssl rand -base64 32` and keep it safe |
 | `PIGEONS_PREVIOUS_ENCRYPTION_KEYS` | No | | Older encryption keys, comma-separated, when you replace the key |
 | `PIGEONS_AUDIT_DAYS` | No | `90` | Days to keep the [audit log](/docs/approvals/) |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
