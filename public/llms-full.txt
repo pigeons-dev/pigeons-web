@@ -4734,7 +4734,7 @@ Every webhook delivery is a POST request with a JSON body:
 | `webhook-timestamp` | When this attempt was sent, in seconds since 1970 |
 | `webhook-signature` | Signature of the ID, the timestamp and the body |
 | `X-Pigeons-Event` | Event type (e.g. `email.delivered`) |
-| `X-Pigeons-Signature` | Older signature, of the body only. Use `webhook-signature` instead |
+| `X-Pigeons-Signature` | Older signature, of the body only. Deprecated, and removed in 0.3.0. Use `webhook-signature` |
 
 ### Example payloads
 
@@ -4807,26 +4807,24 @@ The payload holds ids, not the message. Fetch it with `GET /v1/inboxes/:id/messa
 
 ## Signature Verification
 
-Deliveries are signed the [Standard Webhooks](https://www.standardwebhooks.com) way, so its libraries verify them and reject old ones. Pass the raw request body, not parsed JSON.
+Anyone who knows the address of your endpoint can post to it, so check every delivery before you act on it. Both SDKs do it in one call: they check the signature, and refuse a delivery that is more than five minutes old, so a captured one cannot be sent again later. Pass the raw request body, not parsed JSON.
 
 ### Node.js
 
 ```typescript
 import express from 'express'
-import { Webhook } from 'standardwebhooks'
+import { verifyWebhook, WebhookVerificationError } from '@pigeons/pigeons-ts'
 
-const webhook = new Webhook('whsec_your_secret')
-
-app.post('/webhooks/pigeons', express.raw({ type: 'application/json' }), (req, res) => {
-  let payload
+app.post('/webhooks/pigeons', express.raw({ type: 'application/json' }), async (req, res) => {
+  let event
   try {
-    payload = webhook.verify(req.body.toString(), req.headers as Record<string, string>)
-  } catch {
-    return res.status(401).send('Invalid signature')
+    event = await verifyWebhook(req.body, req.headers, process.env.PIGEONS_WEBHOOK_SECRET!)
+  } catch (err) {
+    if (err instanceof WebhookVerificationError) return res.status(400).send('Invalid signature')
+    throw err
   }
 
-  const { event, data } = payload as { event: string; data: Record<string, unknown> }
-  console.log(`Received ${event}:`, data)
+  console.log(`Received ${event.event}:`, event.data)
   res.status(200).send('ok')
 })
 ```
@@ -4834,13 +4832,35 @@ app.post('/webhooks/pigeons', express.raw({ type: 'application/json' }), (req, r
 ### Python
 
 ```python
-from standardwebhooks import Webhook
+from pigeons import verify_webhook, WebhookVerificationError
 
-webhook = Webhook("whsec_your_secret")
+try:
+    event = verify_webhook(raw_body, request.headers, os.environ["PIGEONS_WEBHOOK_SECRET"])
+except WebhookVerificationError:
+    abort(400)
 
-# Raises if the signature is wrong or the delivery is more than five minutes old
-payload = webhook.verify(raw_body, request.headers)
+print(event["event"], event["data"])
 ```
+
+Deliveries are signed the [Standard Webhooks](https://www.standardwebhooks.com) way, so its libraries for other languages verify them too.
+
+### Replace a secret
+
+When a secret may have leaked, replace it. The new one is returned once:
+
+```bash
+curl -X POST http://localhost:3891/v1/webhooks/whk_abc123.../rotate-secret -H "x-api-key: pgn_..."
+```
+
+For the next 24 hours every delivery carries two signatures, one for each secret, and `previousSecretExpiresAt` on the webhook says until when. Give your receiver both secrets, deploy it, and take the old one out after that time:
+
+```typescript
+const event = await verifyWebhook(req.body, req.headers, [newSecret, oldSecret])
+```
+
+### The older signature
+
+`X-Pigeons-Signature` is the hex HMAC-SHA256 of the body alone. It has no time in it, so a delivery that someone captured can be sent to you again and still verifies. It is only signed with the current secret, and it will be removed in version 0.3.0. Use `webhook-signature`.
 
 ## Retry Policy
 
