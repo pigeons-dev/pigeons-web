@@ -17,6 +17,7 @@
 - [Templates](https://pigeons.dev/docs/templates/)
 - [Agents](https://pigeons.dev/docs/agents/)
 - [Approvals & Contact Rules](https://pigeons.dev/docs/approvals/)
+- [Tasks Between Agents](https://pigeons.dev/docs/tasks/)
 - [Inboxes](https://pigeons.dev/docs/inboxes/)
 - [Campaigns & Sequences](https://pigeons.dev/docs/campaigns/)
 - [Webhooks](https://pigeons.dev/docs/webhooks/)

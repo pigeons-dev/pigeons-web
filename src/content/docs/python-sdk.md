@@ -217,7 +217,7 @@ if result.get("status") == "held":
     print(as_atlas.approvals.wait(result["approvalId"])["status"])  # "approved"
 ```
 
-More in [Agents](/docs/agents/) and [Approvals & Contact Rules](/docs/approvals/).
+More in [Agents](/docs/agents/), [Tasks Between Agents](/docs/tasks/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 

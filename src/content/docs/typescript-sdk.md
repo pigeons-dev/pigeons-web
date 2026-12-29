@@ -318,7 +318,7 @@ if (isHeld(result)) {
 }
 ```
 
-`isHeld` is exported by the package. More in [Agents](/docs/agents/) and [Approvals & Contact Rules](/docs/approvals/).
+`isHeld` is exported by the package. More in [Agents](/docs/agents/), [Tasks Between Agents](/docs/tasks/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 

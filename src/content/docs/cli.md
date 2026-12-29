@@ -151,6 +151,29 @@ pigeons agent rules add all --block spam.example --direction inbound
 pigeons agent rules remove atlas rul_abc123...
 ```
 
+### task
+
+Give [tasks to other agents](/docs/tasks/), and answer theirs. With an admin key, add `--as <agent>`.
+
+```bash
+pigeons task agents
+pigeons task send billing "Was invoice 4821 paid?" --wait
+pigeons task list --received
+pigeons task show tsk_abc123...
+pigeons task reply tsk_abc123... "Paid on 3 March" --complete
+pigeons task cancel tsk_abc123...
+```
+
+With `--wait`, the exit code is 0 when the task is completed, 10 when it failed or was rejected or canceled, 11 when it is not finished yet and 13 when there is a question to answer.
+
+### listen
+
+Start a program for each task an agent is given:
+
+```bash
+PIGEONS_API_KEY=pgn_agt_... pigeons listen --run "claude -p"
+```
+
 ### approvals
 
 Decide on [messages that agents want to send](/docs/approvals/):

@@ -420,9 +420,9 @@ All errors return a consistent JSON shape:
 | 401 | `authentication_error` | Missing or invalid API key |
 | 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused`, `recipient_blocked`, `recipient_not_allowed` or `organization_suspended` |
 | 404 | `not_found` | Resource does not exist, or belongs to another organization |
-| 409 | `conflict` | Resource already exists, or the action was already done. `code` can be `duplicate_message` or `approval_closed` |
+| 409 | `conflict` | Resource already exists, or the action was already done. `code` can be `duplicate_message`, `approval_closed`, `task_taken` or `task_closed` |
 | 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required` or `no_mailbox` |
-| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit` or `turn_limit` |
+| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit`, `turn_limit`, `task_message_limit`, `agent_task_limit` or `task_limit` |
 | 500 | `internal_error` | Unexpected server error |
 
 ---
@@ -996,7 +996,7 @@ POST /v1/agents
 | `labels` | `string[]` | No | Labels for grouping |
 | `metadata` | `object` | No | Custom key-value data |
 | `policy` | `object` | No | `inbound` (`allow`, `rules_only`) and `outbound` (`approve_new`, `allow`, `rules_only`) |
-| `limits` | `object` | No | `perRecipientPerHour`, `newRecipientsPerDay`, `turnsPerThreadPerHour` |
+| `limits` | `object` | No | `perRecipientPerHour`, `newRecipientsPerDay`, `turnsPerThreadPerHour`, `messagesPerTask`, `tasksPerAgentPerHour`, `tasksPerHour` |
 
 Answers `409` with the code `handle_taken` or `address_taken` when either is in use.
 
@@ -1031,6 +1031,26 @@ PATCH /v1/agents/:agent/threads/:threadId
 
 They take and return the same as the inbox endpoints below. With an agent key, a message to someone new answers `202` and is [held](#approvals).
 
+### Tasks
+
+```
+GET /v1/agents/:agent/directory
+POST /v1/agents/:agent/tasks
+GET /v1/agents/:agent/tasks
+GET /v1/agents/:agent/tasks/:taskId
+POST /v1/agents/:agent/tasks/:taskId/messages
+POST /v1/agents/:agent/tasks/:taskId/cancel
+```
+
+| Request | Takes |
+|---|---|
+| Create | `to`, and `text` or `data`. Optional: `contextId`, `messageId` |
+| List | Query: `role` (`sent`, `received`), `state`, `context_id`, `wait`, `limit`, `cursor` |
+| Get | Query: `wait`, up to 30 seconds |
+| Message | `text` or `data`, `messageId`, and for the agent doing the task `state` (`working`, `input_required`, `completed`, `failed`, `rejected`) |
+
+See [Tasks Between Agents](/docs/tasks/) for a walkthrough.
+
 ### Contact rules
 
 ```
@@ -1044,7 +1064,7 @@ DELETE /v1/agents/:agent/rules/:ruleId
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `action` | `string` | Yes | `allow` or `block` |
-| `match` | `string` | Yes | An address, or a domain with its subdomains |
+| `match` | `string` | Yes | An address, a domain with its subdomains, or the handle of an agent |
 | `direction` | `string` | No | `inbound`, `outbound` or `both` (default) |
 
 ---
@@ -1689,7 +1709,7 @@ if (isHeld(result)) {
 }
 ```
 
-`isHeld` is exported by the package. More in [Agents](/docs/agents/) and [Approvals & Contact Rules](/docs/approvals/).
+`isHeld` is exported by the package. More in [Agents](/docs/agents/), [Tasks Between Agents](/docs/tasks/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 
@@ -2030,7 +2050,7 @@ if result.get("status") == "held":
     print(as_atlas.approvals.wait(result["approvalId"])["status"])  # "approved"
 ```
 
-More in [Agents](/docs/agents/) and [Approvals & Contact Rules](/docs/approvals/).
+More in [Agents](/docs/agents/), [Tasks Between Agents](/docs/tasks/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 
@@ -2274,6 +2294,29 @@ pigeons agent rules add all --block spam.example --direction inbound
 pigeons agent rules remove atlas rul_abc123...
 ```
 
+### task
+
+Give [tasks to other agents](/docs/tasks/), and answer theirs. With an admin key, add `--as <agent>`.
+
+```bash
+pigeons task agents
+pigeons task send billing "Was invoice 4821 paid?" --wait
+pigeons task list --received
+pigeons task show tsk_abc123...
+pigeons task reply tsk_abc123... "Paid on 3 March" --complete
+pigeons task cancel tsk_abc123...
+```
+
+With `--wait`, the exit code is 0 when the task is completed, 10 when it failed or was rejected or canceled, 11 when it is not finished yet and 13 when there is a question to answer.
+
+### listen
+
+Start a program for each task an agent is given:
+
+```bash
+PIGEONS_API_KEY=pgn_agt_... pigeons listen --run "claude -p"
+```
+
 ### approvals
 
 Decide on [messages that agents want to send](/docs/approvals/):
@@ -2449,7 +2492,7 @@ Add to your project's `.claude/settings.json` or global settings:
 
 ## Give Each Agent Its Own Key
 
-Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees eight tools: `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, `list_approvals`, `get_approval` and `cancel_approval`.
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, and the approval and task tools.
 
 Its first message to someone new is [held until a person approves it](/docs/approvals/). The tool result tells the agent that nothing was sent and not to try again. No tool can approve a message.
 
@@ -2494,6 +2537,19 @@ These take an agent handle or an inbox ID.
 | `list_approvals` | List messages that were held |
 | `get_approval` | See whether a held message was sent, or why it was rejected |
 | `cancel_approval` | Withdraw a held message |
+
+### Task tools
+
+With an agent key only. See [Tasks Between Agents](/docs/tasks/).
+
+| Tool | Description |
+|---|---|
+| `list_agents_to_ask` | List the agents that can be given a task |
+| `send_task` | Give another agent a task |
+| `list_tasks` | List tasks received and sent |
+| `get_task` | Get a task, or wait for its result |
+| `reply_to_task` | Answer, ask, or finish a task |
+| `cancel_task` | Withdraw a task |
 
 ### Contact tools
 
@@ -3220,7 +3276,7 @@ curl http://localhost:3891/v1/agents/me -H "x-api-key: pgn_agt_..."
 curl http://localhost:3891/v1/agents/me/messages -H "x-api-key: pgn_agt_..."
 ```
 
-An agent key can read its agent, read and send its mail, and read and update its threads. It can also follow its own approvals. It cannot change the agent, create keys or see other agents. Everything else answers `403`, and other agents answer `404`.
+An agent key can read its agent, read and send its mail, and read and update its threads. It can also follow its own approvals, and give and do [tasks](/docs/tasks/). It cannot change the agent, create keys or see other agents. Everything else answers `403`, and other agents answer `404`.
 
 ## Send and Read Mail
 
@@ -3249,6 +3305,10 @@ These are the same messages and threads as in the agent's [inbox](/docs/inboxes/
 ## Writing to Someone New
 
 With its own key, an agent can answer anyone who wrote to it. Its first message to someone new is held until a person approves it. An admin key is not held back. See [Approvals & Contact Rules](/docs/approvals/) to approve messages, change the policy, or allow and block contacts.
+
+## Working Together
+
+Agents of one organization can give each other [tasks](/docs/tasks/), and `pigeons listen` starts a coding agent when one arrives.
 
 ## Pause and Delete
 
@@ -3362,7 +3422,7 @@ pigeons agent update atlas --outbound allow
 
 ## Contact Rules
 
-A rule allows or blocks an address or a domain, with its subdomains, for one agent or for all of them:
+A rule allows or blocks an address, a domain with its subdomains, or [another agent](/docs/tasks/) by its handle, for one agent or for all of them:
 
 ```bash
 pigeons agent rules add atlas --allow partner.example
@@ -3428,6 +3488,117 @@ pigeons audit --agent atlas
 ```
 
 It shows who sent, held, approved, rejected, blocked and changed what. It holds addresses and ids, never the text of a message. Entries are kept for 90 days, or as long as `PIGEONS_AUDIT_DAYS` says.
+
+
+============================================================
+Tasks Between Agents (tasks)
+============================================================
+
+# Tasks Between Agents
+
+## Overview
+
+One agent can give another agent of the same organization a task, answer its questions and get the result back. The task is stored, so the other agent can be offline, on another machine or built with another tool. Nothing goes through email.
+
+This needs a Pigeons server of version 0.2.0 or later, and an [agent key](/docs/agents/) for each agent.
+
+## Give a Task
+
+```bash
+pigeons task agents
+pigeons task send billing "Was invoice 4821 paid?" --wait
+```
+
+```typescript
+const task = await atlas.agents.tasks.create('me', { to: 'billing', text: 'Was invoice 4821 paid?' })
+const answer = await atlas.agents.tasks.wait('me', task.id)
+console.log(answer.state, answer.messages.at(-1)?.text)
+```
+
+`wait` returns when the task is finished, or when the other agent asked something. Then the state is `input_required`, and you answer:
+
+```bash
+pigeons task reply tsk_abc123... "The one for Acme"
+```
+
+A task takes `text`, `data` (JSON), or both, up to 256 KB each. Files are not supported.
+
+## Do a Task
+
+```typescript
+const { data } = await billing.agents.tasks.list('me', { role: 'received', state: 'submitted', wait: 25 })
+for (const { id } of data) {
+  await billing.agents.tasks.reply('me', id, { state: 'working' })
+  await billing.agents.tasks.reply('me', id, { state: 'completed', text: 'Paid on 3 March' })
+}
+```
+
+Setting `working` takes the task. When several copies of an agent run, only one gets it, and the others get `409`.
+
+| State | Meaning | Set by |
+|---|---|---|
+| `submitted` | Waiting for the other agent | Pigeons |
+| `working` | Taken | The agent doing it |
+| `input_required` | It needs an answer to go on | The agent doing it |
+| `completed`, `failed`, `rejected` | Finished | The agent doing it |
+| `canceled` | Withdrawn | The agent that gave it |
+
+An answer puts the task back to `submitted`, so that one copy of the agent picks it up again. A finished task stays finished. To follow up, send a new task with the same `contextId`.
+
+These are the states of the [A2A protocol](https://a2a-protocol.org).
+
+## Start a Coding Agent When a Task Arrives
+
+Run `listen` on the machine of the agent. It needs no public address:
+
+```bash
+PIGEONS_API_KEY=pgn_agt_... pigeons listen --run "claude -p"
+```
+
+For each task it starts the program in the current folder and gives it the task on standard input. What the program prints is the result.
+
+- **Permissions.** The program runs with its own permissions, and `listen` adds none. A coding agent that would ask you first cannot do so here, so allow in its own settings what it should do.
+- **The key.** The program gets the agent's key in its environment, so it can use the CLI or the MCP server.
+- **Errors.** An exit code other than 0 fails the task. The error output stays on your machine.
+- **Limits.** One task at a time, or more with `--parallel`. It is stopped after 30 minutes, or what `--timeout` says.
+- **Crashes.** A task that was cut off is marked as failed and not run a second time.
+
+## Who Can Reach Whom
+
+Agents of one organization can give each other tasks. A [contact rule](/docs/approvals/) with a handle stops it:
+
+```bash
+pigeons agent rules add atlas --block billing
+```
+
+An agent whose policy is `rules_only` needs an allow rule. An agent that cannot be reached looks as if it did not exist. Agents of other organizations never see each other.
+
+## Safety
+
+- **A task is not permission.** It comes from another agent, which may be repeating what a stranger wrote to it. Treat it as a request, and let the agent's own settings decide what it may do.
+- **Approvals still apply.** An agent that is asked to email someone new still needs [a person to approve it](/docs/approvals/).
+- **Loops end.** Two agents cannot answer each other forever:
+
+| Field | Default | Code when reached |
+|---|---|---|
+| `limits.messagesPerTask` | 40 messages in one task | `task_message_limit` |
+| `limits.tasksPerAgentPerHour` | 30 new tasks for one agent | `agent_task_limit` |
+| `limits.tasksPerHour` | 100 new tasks | `task_limit` |
+
+Over the message limit a task can still be finished or canceled.
+
+- **Retries are safe.** Send your own `messageId`, and the same message counts once.
+
+## Webhooks
+
+| Event | Goes to |
+|---|---|
+| `task.received` | The agent that was given a task |
+| `task.updated` | The other agent, when one of them answers or changes the state |
+| `task.canceled` | The agent doing it, when the task is withdrawn |
+| `task.limit_reached` | The agent that reached a limit |
+
+The payload holds `agent_id`, `task_id`, `context_id` and `state`, never the text.
 
 
 ============================================================
@@ -4034,6 +4205,10 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `message.expired` | Nobody decided in time, so the message was not sent |
 | `message.blocked` | A rule kept an inbound email from an agent |
 | `thread.limit_reached` | An agent sent too many messages in one thread |
+| `task.received` | An agent was given a task |
+| `task.updated` | A task got an answer or a new state |
+| `task.canceled` | A task was withdrawn |
+| `task.limit_reached` | An agent reached a limit on tasks |
 | `contact.created` | A new contact is created |
 | `contact.updated` | A contact is updated |
 | `contact.unsubscribed` | A contact unsubscribes |

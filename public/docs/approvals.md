@@ -87,7 +87,7 @@ pigeons agent update atlas --outbound allow
 
 ## Contact Rules
 
-A rule allows or blocks an address or a domain, with its subdomains, for one agent or for all of them:
+A rule allows or blocks an address, a domain with its subdomains, or [another agent](/docs/tasks/) by its handle, for one agent or for all of them:
 
 ```bash
 pigeons agent rules add atlas --allow partner.example

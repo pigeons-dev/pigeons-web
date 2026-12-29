@@ -63,7 +63,7 @@ Add to your project's `.claude/settings.json` or global settings:
 
 ## Give Each Agent Its Own Key
 
-Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees eight tools: `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, `list_approvals`, `get_approval` and `cancel_approval`.
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, and the approval and task tools.
 
 Its first message to someone new is [held until a person approves it](/docs/approvals/). The tool result tells the agent that nothing was sent and not to try again. No tool can approve a message.
 
@@ -108,6 +108,19 @@ These take an agent handle or an inbox ID.
 | `list_approvals` | List messages that were held |
 | `get_approval` | See whether a held message was sent, or why it was rejected |
 | `cancel_approval` | Withdraw a held message |
+
+### Task tools
+
+With an agent key only. See [Tasks Between Agents](/docs/tasks/).
+
+| Tool | Description |
+|---|---|
+| `list_agents_to_ask` | List the agents that can be given a task |
+| `send_task` | Give another agent a task |
+| `list_tasks` | List tasks received and sent |
+| `get_task` | Get a task, or wait for its result |
+| `reply_to_task` | Answer, ask, or finish a task |
+| `cancel_task` | Withdraw a task |
 
 ### Contact tools
 

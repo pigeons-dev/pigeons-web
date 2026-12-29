@@ -50,6 +50,11 @@ export const docSections: DocSection[] = [
       "Approve what agents send, and allow or block contacts.",
   },
   {
+    slug: "tasks",
+    title: "Tasks Between Agents",
+    description: "Let agents give each other work and get results back.",
+  },
+  {
     slug: "inboxes",
     title: "Inboxes",
     description: "Receive inbound email via webhooks and threading.",

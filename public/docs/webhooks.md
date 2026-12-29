@@ -23,6 +23,10 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `message.expired` | Nobody decided in time, so the message was not sent |
 | `message.blocked` | A rule kept an inbound email from an agent |
 | `thread.limit_reached` | An agent sent too many messages in one thread |
+| `task.received` | An agent was given a task |
+| `task.updated` | A task got an answer or a new state |
+| `task.canceled` | A task was withdrawn |
+| `task.limit_reached` | An agent reached a limit on tasks |
 | `contact.created` | A new contact is created |
 | `contact.updated` | A contact is updated |
 | `contact.unsubscribed` | A contact unsubscribes |
