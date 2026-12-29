@@ -238,6 +238,7 @@ volumes:
 | `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets, [Slack](/docs/slack/) credentials and keys for other servers in the database. Slack needs it. Create one with `openssl rand -base64 32` and keep it safe |
 | `PIGEONS_PREVIOUS_ENCRYPTION_KEYS` | No | | Older encryption keys, comma-separated, when you replace the key |
 | `PIGEONS_AUDIT_DAYS` | No | `90` | Days to keep the [audit log](/docs/approvals/) |
+| `PIGEONS_RETENTION_DAYS` | No | `30` | Days to keep finished jobs and what was sent to webhooks, see [Data](/docs/data/) |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
 | `PIGEONS_WORKER_POLL_INTERVAL` | No | `1000` | Job queue poll interval in milliseconds |
 | `PIGEONS_INBOUND_S3_BUCKET` | No | | S3 bucket for inbound email storage |
@@ -333,6 +334,8 @@ Always mount a volume for the database. Without it, data is lost when the contai
 -v pigeons-data:/data
 -e PIGEONS_DATABASE_URL=file:/data/pigeons.db
 ```
+
+The database holds every message in plain text, and the server creates the file readable by its own user only. Keep it on an encrypted disk and back it up, see [Security](/docs/security/#what-you-have-to-do-yourself).
 
 ### Monitoring
 
@@ -2323,6 +2326,8 @@ pigeons agent update atlas --status paused
 pigeons agent messages atlas
 pigeons agent send atlas --to customer@example.com --subject "Hello" --text "Hi"
 pigeons agent delete atlas
+pigeons agent delete-message atlas imsg_abc123...
+pigeons agent delete-thread atlas thr_abc123...
 ```
 
 With an agent key, use `me` instead of the handle.
@@ -2411,7 +2416,17 @@ A script with an agent key can wait for the answer, with `pigeons agent send ...
 pigeons settings
 pigeons settings set --approver-email you@yourdomain.com
 pigeons settings set --ai-notice none   # clears a setting
+pigeons settings set --keep-messages 90 # deletes messages older than 90 days; forever keeps them
 ```
+
+### data
+
+```bash
+pigeons data export --out acme-export.json    # everything the organization holds
+pigeons data erase person@example.com --yes   # everything about one address
+```
+
+Both need an admin key without scopes, see [Data](/docs/data/).
 
 ### audit
 
@@ -5061,6 +5076,7 @@ curl -X PATCH http://localhost:3891/v1/organization \
 | `fromEmail` | Sender for email that does not name one. Sequences always use it, so an organization needs it to run them |
 | `approverEmail` | Who gets an email when an agent's message [waits for approval](/docs/approvals/) |
 | `aiNotice` | A line added to every email agents send. Off by default |
+| `messageRetentionDays` | Days after which messages are deleted, see [Data](/docs/data/). `null`, the default, keeps them for ever. Needs a key without scopes |
 
 `PIGEONS_FROM_EMAIL` is the sender of the Default organization only.
 
@@ -5221,4 +5237,246 @@ GET /v1/t/:emailId
 This endpoint is unauthenticated (no API key required) and returns a 1x1 transparent GIF with aggressive no-cache headers. It is designed to be embedded in emails and loaded by email clients.
 
 The endpoint responds immediately with the pixel image. Open recording happens asynchronously after the response is sent, so any failures in recording do not affect the pixel response.
+
+
+============================================================
+Data: Keeping, Deleting, Exporting (data)
+============================================================
+
+# Data: Keeping, Deleting, Exporting
+
+## Overview
+
+Pigeons runs on your machine and keeps everything in your database and your S3 bucket. This page says what is kept and for how long, how to delete a message, a conversation or a person, and how to take everything out.
+
+This needs a Pigeons server of version 0.2.0 or later.
+
+## What is kept, and for how long
+
+| What | Kept | Change it with |
+|---|---|---|
+| Mail in mailboxes, sent email, Slack messages, tasks | For ever | `messageRetentionDays` of the organization |
+| Contacts, templates, campaigns, rules, the suppression list | Until you delete them | |
+| Audit log | 90 days | `PIGEONS_AUDIT_DAYS` |
+| Finished jobs, what was sent to webhooks, daily sending counts | 30 days | `PIGEONS_RETENTION_DAYS` |
+| Approval links, stored answers to repeated requests | Until they run out, a day at most | |
+| The original file of each received email, with its attachments | For ever, in your S3 bucket | A lifecycle rule on the bucket |
+
+The server clears out what is too old once a day, and once when it starts.
+
+## Keep messages for a set time
+
+By default an organization keeps its messages for ever. Set a number of days and older ones are deleted: mail in every mailbox, sent email, Slack messages, tasks that are finished, and held messages that were decided. A conversation goes when its last message does. What still waits for a person is never deleted this way.
+
+```bash
+pigeons settings set --keep-messages 90
+pigeons settings set --keep-messages forever
+```
+
+```bash
+curl -X PATCH http://localhost:3891/v1/organization \
+  -H "x-api-key: pgn_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "messageRetentionDays": 90 }'
+```
+
+Shortening the time deletes mail at the next daily run, and it cannot be brought back. That is why this setting needs an admin key without scopes.
+
+## Delete a message or a conversation
+
+```bash
+pigeons agent delete-message atlas imsg_abc123...
+pigeons agent delete-thread atlas thr_abc123...
+```
+
+```bash
+curl -X DELETE http://localhost:3891/v1/agents/atlas/messages/imsg_abc123... -H "x-api-key: pgn_..."
+curl -X DELETE http://localhost:3891/v1/agents/atlas/threads/thr_abc123... -H "x-api-key: pgn_..."
+```
+
+The same two calls exist under `/v1/inboxes/:id`. Deleting a conversation deletes every message in it. Only an admin key deletes: an agent cannot remove what it received or sent, so the record of what it did stays whole. Each deletion is written to the audit log, without the text.
+
+## Delete everything about a person
+
+When someone asks you to delete what you hold about them, one call takes their address out of the organization:
+
+```bash
+pigeons data erase person@example.com --yes
+```
+
+```bash
+curl -X POST http://localhost:3891/v1/organization/erase \
+  -H "x-api-key: pgn_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "address": "person@example.com" }'
+```
+
+```json
+{
+  "erased": true,
+  "suppressed": true,
+  "contacts": 1,
+  "messages": 3,
+  "emails": 1,
+  "approvals": 1,
+  "rules": 1,
+  "rawMessagesLeftInStorage": 1
+}
+```
+
+It deletes the contact and its place in sequences, every message from the address or to it, sent email to it, held messages that name it, rules for it, and records that quote it: webhook deliveries and stored answers. In the audit log the address is replaced by `[erased]`.
+
+The address stays on the [suppression list](/docs/sending-protection/), stored as a hash that cannot be read back, so the next campaign does not write to the person you just deleted. Pass `"keepContactable": true`, or `--keep-contactable`, when they want to hear from you again.
+
+What it cannot reach, and you have to do yourself:
+
+- **The original files in S3.** `rawMessagesLeftInStorage` counts the received emails whose original file is still in your bucket. Pigeons never deletes from the bucket. Delete the files there, or set a lifecycle rule that does it after some days.
+- **Text that mentions the person.** A message between two other people that quotes the address in its body is not found. Only senders and recipients are matched.
+- **Backups** of the database, and what your own systems stored from webhooks.
+
+A message to several people is deleted for all of them when one of them is erased. The call needs an admin key without scopes.
+
+## Export
+
+One call writes everything an organization holds to a JSON file: agents, mailboxes, conversations and messages, sent email, contacts, the suppression list, templates, campaigns, sequences, rules, held messages, tasks, Slack messages, webhooks, domains and the audit log.
+
+```bash
+pigeons data export --out acme-export.json
+```
+
+```bash
+curl http://localhost:3891/v1/organization/export -H "x-api-key: pgn_..." -o acme-export.json
+```
+
+Left out on purpose, and named in the file under `notIncluded`:
+
+- API keys, webhook secrets, Slack tokens and the keys of agents on other servers. A copy of a credential is a risk, and you create new ones where the data goes.
+- The original files of received mail and their attachments, which are in your S3 bucket already.
+- Work in progress: queued jobs, webhook deliveries, approval links.
+
+The file holds mail and addresses in plain text. The CLI writes it readable by your user only and does not replace a file that is already there. The call needs an admin key without scopes, runs once at a time for an organization, and is written to the audit log.
+
+An export is not a backup: it cannot be loaded back into a server. Back up the database file for that, see [Security](/docs/security/#what-you-have-to-do-yourself).
+
+## With the SDKs
+
+```typescript
+await pigeons.organization.update({ messageRetentionDays: 90 })
+await pigeons.agents.messages.delete('atlas', 'imsg_abc123...')
+await pigeons.agents.threads.delete('atlas', 'thr_abc123...')
+const result = await pigeons.organization.erase('person@example.com')
+const everything = await pigeons.organization.export()
+```
+
+```python
+pigeons.organization.update({"messageRetentionDays": 90})
+pigeons.agents.messages.delete("atlas", "imsg_abc123...")
+pigeons.agents.threads.delete("atlas", "thr_abc123...")
+result = pigeons.organization.erase("person@example.com")
+everything = pigeons.organization.export()
+```
+
+`export()` returns the whole export in memory. For an organization with a lot of mail, use the CLI or `curl`, which write it to a file as it arrives.
+
+
+============================================================
+Security (security)
+============================================================
+
+# Security
+
+## Overview
+
+Pigeons gives agents a way to write to people and be written to, and that is exactly what an attacker wants to get hold of. This page says what the server does about it, what it leaves to you as the operator, and what it does not protect against.
+
+It describes a server of version 0.2.0 or later.
+
+## Who may do what
+
+Every request carries an API key. Keys are stored as SHA-256 hashes and shown once, when they are created.
+
+| Key | Starts with | May |
+|---|---|---|
+| Platform | `pgn_plat_` | Create, limit and remove [organizations](/docs/organizations/). Set in the environment, never stored |
+| Admin | `pgn_` | Everything in one organization, or only the scopes it was given |
+| Agent | `pgn_agt_` | Act as one [agent](/docs/agents/): its mail, tasks and Slack, under its policy |
+| Outside agent | `pgn_a2a_` | Give tasks to one agent over [A2A](/docs/a2a/), nothing else |
+
+- A key can be limited to scopes, made read-only, and given a day on which it ends. A key made with another key never gets more than that key has.
+- An agent key cannot change its own policy, approve its own messages, read held mail, delete messages, or see another agent.
+- Deleting a person, exporting everything and shortening how long messages are kept need an admin key without scopes.
+- Thirty requests a minute with a wrong key from one address, and that address waits. Requests with a working key are not held up by it.
+
+Each organization sees only its own rows. Every query in the server names the organization it is for, and a test fails the build when one does not.
+
+## What is stored, and how
+
+| What | Where | How |
+|---|---|---|
+| Messages, contacts, rules, the audit log | Your database | Plain text |
+| Webhook secrets, Slack credentials, keys for other servers | Your database | Encrypted with `PIGEONS_ENCRYPTION_KEY`, when you set one |
+| API keys | Your database | As hashes |
+| The original of each received email, with attachments | Your S3 bucket | As SES wrote it |
+
+The database file is created readable by the server's user only. For how long each kind of record is kept, and how to delete or export it, see [Data](/docs/data/).
+
+## What is logged
+
+The server's output says what it did, and not what was said. It holds no message text, no subject and no API key, with one exception: the first admin key is printed once, the first time a server starts without `PIGEONS_API_KEY`. Take it from there and clear that output.
+
+When sending fails, the error from SES or Slack can quote an address. The log keeps the domain and replaces the rest, as in `***@example.com`.
+
+The [audit log](/docs/approvals/#audit-log) is a table, not output. It records who did what: keys created, messages held and approved, policies changed, people erased, exports made. It names addresses, because that is its use, and is cleared after 90 days.
+
+## Mail that comes in
+
+- **It really comes from SES.** The two endpoints that take mail and delivery reports check the signature of every notification, and accept only topics of your AWS account or those in `PIGEONS_SNS_TOPIC_ARNS`.
+- **Size.** A message that is too large or cannot be read is dropped, and long text is cut at 1 MB. The checks on a message are limited in time, so one email cannot stall the server.
+- **Spam and viruses.** Mail that SES marks as failing its spam or virus scan is not delivered to a mailbox.
+- **Who sent it.** Every message carries a [trust label](/docs/approvals/#trust-labels). A sender counts as confirmed when DMARC passed, or SPF passed for exactly the domain in From. A From line with two addresses, or one made to look like another, is not confirmed.
+- **What it says.** `warnings` marks hidden text, invisible characters, look-alike letters and domains, and text that tells an AI what to do. With `screening: hold`, such mail waits for a person, see [Mail That Tries to Steer an Agent](/docs/approvals/#mail-that-tries-to-steer-an-agent).
+- **Who may write.** An agent's [inbound policy and rules](/docs/approvals/#policy-of-an-agent) keep mail from the agent before it reads it. Blocked and held mail is not readable with an agent key by any request.
+
+## Mail that goes out
+
+- **A person in between.** By default an agent's first message to someone new [waits for approval](/docs/approvals/). So does a reply to mail whose sender failed the check.
+- **Secrets.** A message from an agent that holds an API key, a private key or a password is held, and so is one with a link or picture whose address carries a long encoded value. That is how data leaves through an email.
+- **Limits.** An agent has [limits](/docs/approvals/#limits) for each recipient, for new recipients, and for everything it sends in an hour and a day.
+- **Reputation.** Bounced addresses are not written to again, and an organization whose mail comes back too often is paused, see [Sending Protection](/docs/sending-protection/).
+- **Your domains only.** On a server with several organizations, a sender address must be on a domain that organization registered. No organization can send as another.
+
+## Other protections
+
+- **Templates** run in a sandbox without access to files, the network or the server's memory, on a thread of their own, for three seconds at most.
+- **Webhooks** are [signed](/docs/webhooks/#signature-verification) with a time stamp, and a secret can be replaced without a gap. Pigeons does not call addresses inside your network, see [SSRF Protection](/docs/webhooks/#ssrf-protection). The same holds for agents on other servers.
+- **Repeated requests.** With an `Idempotency-Key`, a request that is sent twice, or twice at the same moment, runs once.
+- **Rate limits** for each key and route, and for pages that take no key by caller address.
+- **Approval links** are long random values, stored as hashes. They work for a limited time, and the page asks for a click before anything is decided, so a mail scanner that opens links approves nothing.
+- **Open tracking** is off unless you turn it on.
+
+## What you have to do yourself
+
+1. **Put HTTPS in front.** Pigeons serves HTTP. Use a reverse proxy, and set `PIGEONS_TRUST_PROXY`, see [Self-Hosting](/docs/self-hosting/#https).
+2. **Set `PIGEONS_ENCRYPTION_KEY`** before you create webhooks or connect Slack, and keep a copy somewhere else. Without the key, what it encrypted cannot be read again.
+3. **Protect the database.** It holds every message in plain text. Keep it on an encrypted disk, and treat its backups the same way.
+4. **Back it up.** Copy the database file while the server is stopped, or use `sqlite3 pigeons.db ".backup copy.db"` while it runs. An [export](/docs/data/#export) is not a backup.
+5. **Close the S3 bucket.** No public access, and a lifecycle rule if received mail should not stay for ever.
+6. **Give AWS only what is needed.** `pigeons setup aws` creates a user with a narrow policy. Do not run the server with an administrator's AWS key.
+7. **Hand out narrow keys.** An agent gets an agent key, a dashboard a read-only key, a script the scopes it needs. Give keys an end date where you can.
+8. **Name an approver,** and decide for each agent whether suspicious mail is labelled or held.
+9. **Keep the server current.** Fixes go into the latest release only.
+
+## What Pigeons does not protect against
+
+- **An agent that follows what it reads.** The labels and the hold catch the usual attempts to steer an agent by email, not all of them. No such check is reliable, here or anywhere. Give an agent only the tools and the reach it needs, and keep approval on for what must not go wrong.
+- **Someone who has an admin key.** There are no user accounts and no second factor. Whoever holds the key holds the organization.
+- **Someone who can read the disk.** Messages are not encrypted in the database.
+- **Dangerous attachments and links.** Pigeons passes on what SES let through. Do not let an agent open or run what a stranger sent.
+- **HTML from strangers.** The `html` of a received message is what the sender wrote. Clean it before you show it in a browser.
+- **A sender who is who they say, and lies.** A confirmed sender is not a trustworthy one.
+- **More than one server.** Rate limits, and the guard against repeated requests at the same moment, are kept in the memory of one process.
+
+## Report a vulnerability
+
+Please do not open a public issue. Report it privately on GitHub: open the **Security** tab of the [repository](https://github.com/pigeons-dev/pigeons/security/advisories/new) and choose **Report a vulnerability**. You get an answer within 48 hours.
 

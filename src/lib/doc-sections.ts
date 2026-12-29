@@ -92,6 +92,18 @@ export const docSections: DocSection[] = [
     description: "Opt-in pixel tracking for email opens.",
   },
   {
+    slug: "data",
+    title: "Data: Keeping, Deleting, Exporting",
+    description:
+      "How long records are kept, and how to delete or export them.",
+  },
+  {
+    slug: "security",
+    title: "Security",
+    description:
+      "What the server protects, what is left to you, and what it cannot do.",
+  },
+  {
     slug: "typescript-sdk",
     title: "TypeScript SDK",
     description: "Install, configure, and use @pigeons/pigeons-ts.",

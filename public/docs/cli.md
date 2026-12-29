@@ -138,6 +138,8 @@ pigeons agent update atlas --status paused
 pigeons agent messages atlas
 pigeons agent send atlas --to customer@example.com --subject "Hello" --text "Hi"
 pigeons agent delete atlas
+pigeons agent delete-message atlas imsg_abc123...
+pigeons agent delete-thread atlas thr_abc123...
 ```
 
 With an agent key, use `me` instead of the handle.
@@ -226,7 +228,17 @@ A script with an agent key can wait for the answer, with `pigeons agent send ...
 pigeons settings
 pigeons settings set --approver-email you@yourdomain.com
 pigeons settings set --ai-notice none   # clears a setting
+pigeons settings set --keep-messages 90 # deletes messages older than 90 days; forever keeps them
 ```
+
+### data
+
+```bash
+pigeons data export --out acme-export.json    # everything the organization holds
+pigeons data erase person@example.com --yes   # everything about one address
+```
+
+Both need an admin key without scopes, see [Data](/docs/data/).
 
 ### audit
 

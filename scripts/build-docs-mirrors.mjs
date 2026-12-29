@@ -36,6 +36,8 @@ const sections = [
   { slug: "webhooks", title: "Webhooks" },
   { slug: "organizations", title: "Organizations" },
   { slug: "open-tracking", title: "Open Tracking" },
+  { slug: "data", title: "Data: Keeping, Deleting, Exporting" },
+  { slug: "security", title: "Security" },
 ];
 
 // Ensure output dirs exist

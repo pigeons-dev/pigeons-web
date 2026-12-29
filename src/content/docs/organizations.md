@@ -70,6 +70,7 @@ curl -X PATCH http://localhost:3891/v1/organization \
 | `fromEmail` | Sender for email that does not name one. Sequences always use it, so an organization needs it to run them |
 | `approverEmail` | Who gets an email when an agent's message [waits for approval](/docs/approvals/) |
 | `aiNotice` | A line added to every email agents send. Off by default |
+| `messageRetentionDays` | Days after which messages are deleted, see [Data](/docs/data/). `null`, the default, keeps them for ever. Needs a key without scopes |
 
 `PIGEONS_FROM_EMAIL` is the sender of the Default organization only.
 

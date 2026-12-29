@@ -56,6 +56,7 @@ volumes:
 | `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets, [Slack](/docs/slack/) credentials and keys for other servers in the database. Slack needs it. Create one with `openssl rand -base64 32` and keep it safe |
 | `PIGEONS_PREVIOUS_ENCRYPTION_KEYS` | No | | Older encryption keys, comma-separated, when you replace the key |
 | `PIGEONS_AUDIT_DAYS` | No | `90` | Days to keep the [audit log](/docs/approvals/) |
+| `PIGEONS_RETENTION_DAYS` | No | `30` | Days to keep finished jobs and what was sent to webhooks, see [Data](/docs/data/) |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
 | `PIGEONS_WORKER_POLL_INTERVAL` | No | `1000` | Job queue poll interval in milliseconds |
 | `PIGEONS_INBOUND_S3_BUCKET` | No | | S3 bucket for inbound email storage |
@@ -151,6 +152,8 @@ Always mount a volume for the database. Without it, data is lost when the contai
 -v pigeons-data:/data
 -e PIGEONS_DATABASE_URL=file:/data/pigeons.db
 ```
+
+The database holds every message in plain text, and the server creates the file readable by its own user only. Keep it on an encrypted disk and back it up, see [Security](/docs/security/#what-you-have-to-do-yourself).
 
 ### Monitoring
 
