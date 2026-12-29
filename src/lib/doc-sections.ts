@@ -44,6 +44,12 @@ export const docSections: DocSection[] = [
     description: "Give each agent a handle, a mailbox and a key of its own.",
   },
   {
+    slug: "approvals",
+    title: "Approvals & Contact Rules",
+    description:
+      "Approve what agents send, and allow or block contacts.",
+  },
+  {
     slug: "inboxes",
     title: "Inboxes",
     description: "Receive inbound email via webhooks and threading.",

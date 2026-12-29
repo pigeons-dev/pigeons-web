@@ -124,24 +124,24 @@ The `emailAddress` must belong to a domain with inbound capabilities configured.
 
 ## Webhook Delivery
 
-When a message arrives, Pigeons fires a webhook to the inbox's `webhookUrl` (if set) and to any globally registered webhooks subscribed to `inbox.message.received`.
-
-Webhook payload:
+When a message arrives, Pigeons sends `inbox.message.received` to the inbox's `webhookUrl`, if it has one, and to every webhook that subscribes to the event. When you set `webhookUrl`, the response holds a `webhookSecret` once: use it to [verify deliveries](/docs/webhooks/).
 
 ```json
 {
   "event": "inbox.message.received",
   "data": {
+    "agent_id": "agt_abc123...",
     "inbox_id": "inb_abc123...",
     "message_id": "imsg_xyz789...",
-    "thread_id": "thr_def456...",
-    "from": "customer@example.com",
-    "to": ["support@yourdomain.com"],
-    "subject": "Help with my order",
-    "text": "I need help with order #123...",
-    "direction": "inbound"
+    "thread_id": "thr_def456..."
   }
 }
+```
+
+The payload holds ids only. Fetch the message with them:
+
+```typescript
+const message = await pigeons.inboxes.messages.get(data.inbox_id, data.message_id)
 ```
 
 ## Threading
@@ -215,6 +215,8 @@ Inbound messages include both the full content and extracted content:
 | `extractedText` | Just the new reply as plain text |
 
 Use the `extracted*` fields to show only the new content without quoted reply chains.
+
+Inbound messages also carry `trust`, `warnings` and `automatic`, which say how far to trust them. See [Trust Labels](/docs/approvals/).
 
 ## Catch-All Inbox
 

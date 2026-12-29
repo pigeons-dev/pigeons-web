@@ -46,20 +46,23 @@ volumes:
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `PIGEONS_PORT` | No | `3891` | HTTP server port |
-| `PIGEONS_DATABASE_URL` | No | in-memory | SQLite database URL. Use `file:/path/to/pigeons.db` for persistence |
-| `PIGEONS_AWS_ACCESS_KEY_ID` | Yes | | AWS access key for SES |
-| `PIGEONS_AWS_SECRET_ACCESS_KEY` | Yes | | AWS secret key for SES |
+| `PIGEONS_DATABASE_URL` | No | `file:data/pigeons.db` | libSQL URL: a SQLite file, or a hosted database such as Turso |
+| `PIGEONS_AWS_ACCESS_KEY_ID` | No | IAM role | AWS access key. Leave both key variables out to use an IAM role or the AWS default credentials |
+| `PIGEONS_AWS_SECRET_ACCESS_KEY` | No | IAM role | AWS secret key |
 | `PIGEONS_AWS_REGION` | Yes | | AWS region (e.g. `us-east-1`) |
 | `PIGEONS_FROM_EMAIL` | Yes | | Default sender email address |
 | `PIGEONS_API_KEY` | No | auto-generated | Pre-set API key instead of auto-generating |
 | `PIGEONS_PLATFORM_KEY` | No | | Turns on several [organizations](/docs/organizations/). `pgn_plat_` and at least 32 characters |
-| `PIGEONS_WEBHOOK_SECRET` | No | | Default webhook signing secret |
+| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets in the database. Create one with `openssl rand -base64 32` and keep it safe |
+| `PIGEONS_PREVIOUS_ENCRYPTION_KEYS` | No | | Older encryption keys, comma-separated, when you replace the key |
+| `PIGEONS_AUDIT_DAYS` | No | `90` | Days to keep the [audit log](/docs/approvals/) |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
 | `PIGEONS_WORKER_POLL_INTERVAL` | No | `1000` | Job queue poll interval in milliseconds |
 | `PIGEONS_INBOUND_S3_BUCKET` | No | | S3 bucket for inbound email storage |
 | `PIGEONS_INBOUND_S3_KEY_PREFIX` | No | | S3 key prefix for inbound emails (e.g. `inbound/`) |
 | `PIGEONS_OPEN_TRACKING` | No | `false` | Enable open tracking globally |
-| `PIGEONS_BASE_URL` | No | | Public base URL of this server (required for open tracking) |
+| `PIGEONS_BASE_URL` | No | | Public https URL of this server, used in unsubscribe, approval and open-tracking links |
+| `PIGEONS_SNS_TOPIC_ARNS` | No | Topics in your AWS account | Comma-separated SNS topic ARNs the server accepts events and inbound mail from |
 
 ## AWS SES Setup
 

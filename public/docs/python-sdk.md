@@ -26,6 +26,8 @@ Both options can be set via environment variables instead:
 
 Constructor values take precedence over environment variables.
 
+Every method takes a dictionary with the same field names as the API, and returns a dictionary.
+
 ---
 
 ## Emails
@@ -33,71 +35,53 @@ Constructor values take precedence over environment variables.
 ### Send an email
 
 ```python
-email = pigeons.emails.send(
-    to="alice@example.com",
-    subject="Welcome!",
-    html="<h1>Welcome aboard</h1>",
-)
+email = pigeons.emails.send({
+    "to": "alice@example.com",
+    "subject": "Welcome!",
+    "html": "<h1>Welcome aboard</h1>",
+})
 
-print(email.id)      # msg_abc123...
-print(email.status)  # "queued"
+print(email["id"])      # msg_abc123...
+print(email["status"])  # "queued"
 ```
+
+`to` and `cc` also take a list of addresses.
 
 ### Send with a template
 
 ```python
-email = pigeons.emails.send(
-    to="alice@example.com",
-    template_id="welcome-email",  # slug or tpl_ ID
-    data={"name": "Alice", "company": "Acme"},
-)
-```
-
-### Multiple recipients
-
-```python
-email = pigeons.emails.send(
-    to=["alice@example.com", "bob@example.com"],
-    cc=["manager@example.com"],
-    subject="Team Update",
-    html="<p>Here is your update.</p>",
-)
+email = pigeons.emails.send({
+    "to": "alice@example.com",
+    "templateId": "welcome-email",  # slug or tpl_ ID
+    "data": {"name": "Alice", "company": "Acme"},
+})
 ```
 
 ### Schedule an email
 
 ```python
-email = pigeons.emails.send(
-    to="alice@example.com",
-    subject="Reminder",
-    text="Your trial expires tomorrow.",
-    scheduled_at="2024-06-01T09:00:00Z",
-)
+email = pigeons.emails.send({
+    "to": "alice@example.com",
+    "subject": "Reminder",
+    "text": "Your trial expires tomorrow.",
+    "scheduledAt": "2030-06-01T09:00:00Z",
+})
+
+pigeons.emails.cancel(email["id"])  # while it is still queued
 ```
 
-### Get email status
+### Get and list emails
 
 ```python
-email = pigeons.emails.get("msg_abc123...")
-print(email.status)  # "delivered"
-```
+email = pigeons.emails.get(email["id"])
+print(email["status"])
 
-### List emails
+page = pigeons.emails.list({"limit": 10, "status": "delivered"})
+for email in page["data"]:
+    print(email["id"], email["subject"], email["status"])
 
-```python
-page = pigeons.emails.list(limit=10, status="delivered")
-
-for email in page.data:
-    print(email.id, email.subject, email.status)
-
-if page.has_more:
-    next_page = pigeons.emails.list(cursor=page.next_cursor)
-```
-
-### Cancel a queued email
-
-```python
-cancelled = pigeons.emails.cancel("msg_abc123...")
+if page["has_more"]:
+    next_page = pigeons.emails.list({"cursor": page["next_cursor"]})
 ```
 
 ### Batch send
@@ -113,9 +97,7 @@ results = pigeons.emails.batch([
 
 ```python
 email = pigeons.emails.send(
-    to="alice@example.com",
-    subject="Order #123",
-    html="...",
+    {"to": "alice@example.com", "subject": "Order #123", "text": "Thank you"},
     idempotency_key="order-123-confirmation",
 )
 ```
@@ -124,171 +106,94 @@ email = pigeons.emails.send(
 
 ## Contacts
 
-### Create a contact
-
 ```python
-contact = pigeons.contacts.create(
-    email="alice@example.com",
-    first_name="Alice",
-    last_name="Smith",
-    tags=["newsletter", "beta"],
-    properties={"plan": "pro", "signup_source": "website"},
-)
-```
+contact = pigeons.contacts.create({
+    "email": "alice@example.com",
+    "firstName": "Alice",
+    "lastName": "Smith",
+    "tags": ["newsletter", "beta"],
+    "properties": {"plan": "pro"},
+})
 
-### Get a contact
-
-```python
-# By ID
-contact = pigeons.contacts.get("ctc_abc123...")
-
-# By email
-contact = pigeons.contacts.get("alice@example.com")
-```
-
-### Update a contact
-
-```python
-updated = pigeons.contacts.update("ctc_abc123...", tags=["newsletter", "vip"])
-```
-
-### List contacts
-
-```python
-page = pigeons.contacts.list(tag="newsletter", limit=50)
-```
-
-### Delete a contact
-
-```python
-pigeons.contacts.delete("ctc_abc123...")
+contact = pigeons.contacts.get("alice@example.com")  # by email or ID
+pigeons.contacts.update(contact["id"], {"tags": ["newsletter", "vip"]})
+page = pigeons.contacts.list({"tag": "newsletter", "limit": 50})
 ```
 
 ### Batch create
 
 ```python
-result = pigeons.contacts.batch_create([
-    {"email": "alice@example.com", "first_name": "Alice", "tags": ["import"]},
-    {"email": "bob@example.com", "first_name": "Bob", "tags": ["import"]},
+result = pigeons.contacts.batch([
+    {"email": "carol@example.com", "firstName": "Carol", "tags": ["import"]},
+    {"email": "bob@example.com", "firstName": "Bob", "tags": ["import"]},
 ])
-print(result.created)  # 2
-print(result.skipped)  # 0
+print(result["created"], result["skipped"])
 ```
 
-### Unsubscribe / Resubscribe
+### Unsubscribe, resubscribe and delete
 
 ```python
-# Global unsubscribe
-pigeons.contacts.unsubscribe("ctc_abc123...")
-
-# Per-topic unsubscribe
-pigeons.contacts.unsubscribe("ctc_abc123...", topic_id="top_xyz...")
-
-# Resubscribe
-pigeons.contacts.resubscribe("ctc_abc123...")
+pigeons.contacts.unsubscribe(contact["id"])
+pigeons.contacts.resubscribe(contact["id"])
+pigeons.contacts.delete("carol@example.com")
 ```
 
 ---
 
 ## Templates
 
-### Create a template
-
 ```python
-template = pigeons.templates.create(
-    slug="welcome-email",
-    name="Welcome Email",
-    subject="Welcome, {{name}}!",
-    body="<h1>Welcome to {{company}}</h1><p>Hi {{name}},</p>",
-    sample_data={"name": "Alice", "company": "Acme"},
-)
-```
+template = pigeons.templates.create({
+    "slug": "welcome-email",
+    "name": "Welcome Email",
+    "subject": "Welcome, {{name}}!",
+    "body": "<h1>Welcome to {{company}}</h1><p>Hi {{name}},</p>",
+    "sampleData": {"name": "Alice", "company": "Acme"},
+})
 
-### Get / Update / Delete
+preview = pigeons.templates.preview("welcome-email", {"name": "Alice", "company": "Acme"})
+print(preview["subject"])  # "Welcome, Alice!"
 
-```python
-tpl = pigeons.templates.get("welcome-email")  # by slug or ID
-updated = pigeons.templates.update("welcome-email", subject="New subject")
-pigeons.templates.delete("welcome-email")
-```
-
-### Preview a template
-
-```python
-preview = pigeons.templates.preview("welcome-email", data={"name": "Alice", "company": "Acme"})
-print(preview.subject)  # "Welcome, Alice!"
-print(preview.html)     # rendered HTML
+pigeons.templates.update("welcome-email", {"subject": "Hello, {{name}}!"})
 ```
 
 ---
 
 ## Campaigns
 
-### Create and send a campaign
-
 ```python
-campaign = pigeons.campaigns.create(
-    name="Product Launch",
-    template_id="product-launch",
-    template_data={"launch_date": "2024-06-01"},
-    audience_filter={"tags": {"contains": "newsletter"}},
-)
+campaign = pigeons.campaigns.create({
+    "name": "Product Launch",
+    "templateId": template["id"],
+    "templateData": {"company": "Acme"},
+    "audienceFilter": {"tags": {"contains": "newsletter"}},
+})
 
-# Send immediately
-pigeons.campaigns.send(campaign.id)
+pigeons.campaigns.send(campaign["id"], scheduled_at="2030-06-01T09:00:00Z")  # or now, without a time
+pigeons.campaigns.cancel(campaign["id"])
 
-# Or schedule
-pigeons.campaigns.send(campaign.id, scheduled_at="2024-06-01T09:00:00Z")
+print(pigeons.campaigns.get(campaign["id"])["stats"])
 ```
 
-### Campaign lifecycle
-
-```python
-pigeons.campaigns.pause(campaign.id)
-pigeons.campaigns.resume(campaign.id)
-pigeons.campaigns.cancel(campaign.id)
-```
-
-### Monitor stats
-
-```python
-campaign = pigeons.campaigns.get("cmp_abc123...")
-print(campaign.stats)
-# {"total": 500, "sent": 450, "delivered": 440, "opened": 120, ...}
-```
+`pause` and `resume` work on a campaign that is being sent.
 
 ---
 
 ## Sequences
 
-### Create a sequence
-
 ```python
-sequence = pigeons.sequences.create(
-    name="Onboarding",
-    steps=[
-        {"type": "email", "template_id": "welcome-email", "subject": "Welcome!"},
-        {"type": "delay", "delay_duration": "1d"},
-        {"type": "email", "template_id": "getting-started", "subject": "Getting Started"},
-        {"type": "delay", "delay_duration": "3d"},
-        {"type": "email", "template_id": "tips", "subject": "Pro Tips"},
+sequence = pigeons.sequences.create({
+    "name": "Onboarding",
+    "steps": [
+        {"type": "email", "templateId": template["id"], "subject": "Welcome!"},
+        {"type": "delay", "delayDuration": "1d"},
+        {"type": "email", "templateId": template["id"], "subject": "Getting Started"},
     ],
-)
-```
+})
 
-### Activate and enroll
-
-```python
-pigeons.sequences.activate(sequence.id)
-
-enrollment = pigeons.sequences.enroll(sequence.id, "ctc_abc123...")
-print(enrollment.status)  # "active"
-```
-
-### Monitor enrollments
-
-```python
-page = pigeons.sequences.enrollments(sequence.id, status="active")
+pigeons.sequences.activate(sequence["id"])
+enrollment = pigeons.sequences.enroll(sequence["id"], contact["id"])
+page = pigeons.sequences.enrollments(sequence["id"], status="active")
 ```
 
 ---
@@ -304,61 +209,43 @@ messages = pigeons.agents.messages.list("atlas", {"direction": "inbound"})["data
 key = pigeons.api_keys.create({"name": "atlas runtime", "agent": "atlas"})["key"]
 as_atlas = Pigeons(base_url="https://pigeons.yourdomain.com", api_key=key)
 as_atlas.agents.messages.list("me")
+
+# the first message to someone new waits for a person
+result = as_atlas.agents.messages.send("me", {"to": "new@example.com", "subject": "Hello", "text": "Hi"})
+if result.get("status") == "held":
+    pigeons.approvals.approve(result["approvalId"], {"allow": "address"})
+    print(as_atlas.approvals.wait(result["approvalId"])["status"])  # "approved"
 ```
 
-More in [Agents](/docs/agents/).
+More in [Agents](/docs/agents/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 
 ## Inboxes
 
-### Create an inbox
-
 ```python
-inbox = pigeons.inboxes.create(
-    name="Support",
-    email_address="support@yourdomain.com",
-    webhook_url="https://your-app.com/webhooks/email",
-)
-```
+inbox = pigeons.inboxes.create({
+    "name": "Support",
+    "emailAddress": "support@yourdomain.com",
+    "webhookUrl": "https://your-app.com/webhooks/email",
+})
 
-### Inbox operations
+sent = pigeons.inboxes.messages.create(inbox["id"], {
+    "to": "customer@example.com",
+    "subject": "Your ticket",
+    "text": "Thanks for reaching out.",
+})  # add "inReplyTo" with a message ID to answer in its thread
 
-```python
-pigeons.inboxes.pause(inbox.id)
-pigeons.inboxes.resume(inbox.id)
-pigeons.inboxes.set_catch_all(inbox.id)
-pigeons.inboxes.delete(inbox.id)
-```
+messages = pigeons.inboxes.messages.list(inbox["id"], {"direction": "outbound", "limit": 10})["data"]
+message = pigeons.inboxes.messages.get(inbox["id"], sent["id"])
 
-### Read messages
+threads = pigeons.inboxes.threads.list(inbox["id"], {"status": "open"})["data"]
+thread = pigeons.inboxes.threads.get(inbox["id"], sent["threadId"])
+pigeons.inboxes.threads.update(inbox["id"], sent["threadId"], {"status": "closed"})
 
-```python
-messages = pigeons.inboxes.messages.list(inbox.id, direction="inbound", limit=10)
-
-message = pigeons.inboxes.messages.get(inbox.id, "imsg_abc123...")
-```
-
-### Send from an inbox
-
-```python
-sent = pigeons.inboxes.messages.create(
-    inbox.id,
-    to="customer@example.com",
-    subject="Re: Your ticket",
-    html="<p>Thanks for reaching out.</p>",
-    in_reply_to="imsg_previous...",  # maintains thread
-)
-```
-
-### Threads
-
-```python
-threads = pigeons.inboxes.threads.list(inbox.id, status="open")
-
-thread = pigeons.inboxes.threads.get(inbox.id, "thr_abc123...")
-
-pigeons.inboxes.threads.update(inbox.id, "thr_abc123...", status="closed")
+pigeons.inboxes.set_catch_all(inbox["id"])
+pigeons.inboxes.pause(inbox["id"])
+pigeons.inboxes.resume(inbox["id"])
 ```
 
 ---
@@ -366,13 +253,13 @@ pigeons.inboxes.threads.update(inbox.id, "thr_abc123...", status="closed")
 ## Webhooks
 
 ```python
-webhook = pigeons.webhooks.create(
-    url="https://your-app.com/webhooks/pigeons",
-    events=["email.delivered", "email.bounced", "inbox.message.received"],
-)
+webhook = pigeons.webhooks.create({
+    "url": "https://your-app.com/webhooks/pigeons",
+    "events": ["email.delivered", "email.bounced", "inbox.message.received"],
+})
 
 # The secret is only returned on creation
-print(webhook.secret)  # "whsec_..."
+print(webhook["secret"])  # "whsec_..."
 ```
 
 ---
@@ -380,12 +267,11 @@ print(webhook.secret)  # "whsec_..."
 ## Domains
 
 ```python
-domain = pigeons.domains.add(domain="example.com")
-print(domain.records)  # DNS records to add
+domain = pigeons.domains.add({"domain": "example.com"})
+print(domain["records"])  # DNS records to add
 
-# Re-check verification
-verified = pigeons.domains.verify(domain.id)
-print(verified.verification_status)  # "verified"
+verified = pigeons.domains.verify(domain["id"])
+print(verified["verificationStatus"])
 ```
 
 ---
@@ -400,11 +286,11 @@ from pigeons import PigeonsError, NotFoundError, AuthError, RateLimitError
 try:
     pigeons.emails.get("msg_nonexistent")
 except NotFoundError as e:
-    print(e.message)      # "Email 'msg_nonexistent' not found"
+    print(e)              # "Email 'msg_nonexistent' not found"
     print(e.status_code)  # 404
     print(e.code)         # "not_found"
 except PigeonsError as e:
-    print(f"API error: {e.message}")
+    print(f"API error: {e}")
 ```
 
 Error classes:

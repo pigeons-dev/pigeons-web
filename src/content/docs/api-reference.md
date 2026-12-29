@@ -55,11 +55,11 @@ All errors return a consistent JSON shape:
 |---|---|---|
 | 400 | `validation_error` | Invalid request body or parameters |
 | 401 | `authentication_error` | Missing or invalid API key |
-| 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused` or `organization_suspended` |
+| 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused`, `recipient_blocked`, `recipient_not_allowed` or `organization_suspended` |
 | 404 | `not_found` | Resource does not exist, or belongs to another organization |
-| 409 | `conflict` | Resource already exists (e.g. duplicate email) |
+| 409 | `conflict` | Resource already exists, or the action was already done. `code` can be `duplicate_message` or `approval_closed` |
 | 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required` or `no_mailbox` |
-| 429 | `rate_limit_error` | Too many requests |
+| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit` or `turn_limit` |
 | 500 | `internal_error` | Unexpected server error |
 
 ---
@@ -632,6 +632,8 @@ POST /v1/agents
 | `description` | `string` | No | What the agent does |
 | `labels` | `string[]` | No | Labels for grouping |
 | `metadata` | `object` | No | Custom key-value data |
+| `policy` | `object` | No | `inbound` (`allow`, `rules_only`) and `outbound` (`approve_new`, `allow`, `rules_only`) |
+| `limits` | `object` | No | `perRecipientPerHour`, `newRecipientsPerDay`, `turnsPerThreadPerHour` |
 
 Answers `409` with the code `handle_taken` or `address_taken` when either is in use.
 
@@ -651,7 +653,7 @@ PATCH /v1/agents/:agent
 DELETE /v1/agents/:agent
 ```
 
-`PATCH` takes `handle`, `name`, `description`, `labels`, `metadata`, `status`, and `email` for an agent that has no mailbox yet.
+`PATCH` takes `handle`, `name`, `description`, `labels`, `metadata`, `status`, `policy`, `limits`, and `email` for an agent that has no mailbox yet.
 
 ### Messages and threads
 
@@ -664,7 +666,54 @@ GET /v1/agents/:agent/threads/:threadId
 PATCH /v1/agents/:agent/threads/:threadId
 ```
 
-They take and return the same as the inbox endpoints below.
+They take and return the same as the inbox endpoints below. With an agent key, a message to someone new answers `202` and is [held](#approvals).
+
+### Contact rules
+
+```
+GET /v1/agents/:agent/rules
+POST /v1/agents/:agent/rules
+DELETE /v1/agents/:agent/rules/:ruleId
+```
+
+`GET`, `POST` and `DELETE` on `/v1/rules` do the same for the rules of the whole organization. Creating and deleting needs an admin key.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `action` | `string` | Yes | `allow` or `block` |
+| `match` | `string` | Yes | An address, or a domain with its subdomains |
+| `direction` | `string` | No | `inbound`, `outbound` or `both` (default) |
+
+---
+
+## Approvals
+
+See [Approvals & Contact Rules](/docs/approvals/) for a walkthrough. An agent key sees and cancels its own approvals only.
+
+```
+GET /v1/approvals
+GET /v1/approvals/:id
+POST /v1/approvals/:id/approve
+POST /v1/approvals/:id/reject
+POST /v1/approvals/:id/cancel
+```
+
+| Request | Takes |
+|---|---|
+| List | Query: `status` (`pending`, `approved`, `rejected`, `expired`, `canceled`), `agent`, `limit`, `cursor` |
+| Get | Query: `wait`, up to 30 seconds, to answer as soon as there is a decision |
+| Approve | `allow` (`address` or `domain`), and `subject`, `text` or `html` to change the message first |
+| Reject | `reason`, `block` (`address` or `domain`) |
+
+---
+
+## Audit Log
+
+```
+GET /v1/audit
+```
+
+**Query parameters:** `agent`, `action` (such as `message.held`), `limit`, `cursor`. Needs an admin key.
 
 ---
 
@@ -683,7 +732,7 @@ POST /v1/inboxes
 | `name` | `string` | Yes | Inbox name |
 | `emailAddress` | `string` | Yes | Email address for this inbox |
 | `description` | `string` | No | Description |
-| `webhookUrl` | `string` | No | URL to receive inbound message webhooks |
+| `webhookUrl` | `string` | No | https URL to receive inbound message webhooks. The response then holds `webhookSecret`, once |
 | `metadata` | `object` | No | Arbitrary metadata |
 | `labels` | `string[]` | No | Labels for categorization |
 
@@ -739,7 +788,9 @@ Designates this inbox as the catch-all for unmatched inbound emails. Only one in
 GET /v1/inboxes/:id/messages
 ```
 
-**Query parameters:** `limit`, `cursor`, `direction` (`inbound`, `outbound`), `thread_id`, `label`.
+**Query parameters:** `limit`, `cursor`, `direction` (`inbound`, `outbound`), `thread_id`, `label`, and `blocked=true` with an admin key for mail that rules kept from the agent.
+
+Inbound messages carry `trust`, `warnings` and `automatic`.
 
 ### Get a message
 
@@ -764,6 +815,8 @@ POST /v1/inboxes/:id/messages
 | `text` | `string` | Conditional | Plain text body |
 | `inReplyTo` | `string` | No | Message ID to reply to (maintains threading) |
 | `labels` | `string[]` | No | Labels |
+| `reason` | `string` | No | Shown to the person who approves the message, if it is held |
+| `expiresInHours` | `number` | No | How long to wait for that approval, at most 72 |
 
 ### List threads
 
@@ -809,6 +862,7 @@ POST /v1/webhooks
 | `url` | `string` | Yes | Endpoint URL |
 | `events` | `string[]` | Yes | Event types to subscribe to |
 | `secret` | `string` | No | Signing secret (min 16 chars). Auto-generated if omitted |
+| `agent` | `string` | No | Handle or ID of an agent, to hear about that agent only |
 
 The response includes the `secret` field. It is not returned on subsequent GET requests.
 
@@ -838,6 +892,13 @@ PATCH /v1/webhooks/:id
 | `events` | `string[]` | New event list |
 | `status` | `string` | `active` or `disabled` |
 
+### Deliveries
+
+```
+GET /v1/webhooks/:id/deliveries
+POST /v1/webhooks/:id/deliveries/:deliveryId/replay
+```
+
 ### Delete a webhook
 
 ```
@@ -863,7 +924,7 @@ POST /v1/api-keys
 | `expiresAt` | `string` | No | ISO 8601 expiration timestamp |
 | `agent` | `string` | No | Handle or ID of an agent. Makes a key that acts as that agent and takes no scopes |
 
-Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `stats`, or `*` for all.
+Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `approvals`, `audit`, `stats`, or `*` for all.
 
 **Response (201):** Includes the full API key in the `key` field. This is the only time the key is returned.
 
@@ -902,7 +963,7 @@ GET /v1/organization
 PATCH /v1/organization
 ```
 
-`PATCH` sets `defaultDomain` and `fromEmail`, and needs an admin key.
+`PATCH` sets `defaultDomain`, `fromEmail`, `approverEmail` and `aiNotice`, and needs an admin key.
 
 ### Manage organizations
 

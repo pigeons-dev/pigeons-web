@@ -117,6 +117,9 @@ pigeons sequences list           # list sequences
 
 ```bash
 pigeons webhooks list            # list webhooks
+pigeons webhooks create --endpoint https://your-app.com/hooks --events message.held
+pigeons webhooks deliveries whk_abc123...
+pigeons webhooks replay whk_abc123... wdl_def456...
 ```
 
 ### topics
@@ -138,6 +141,49 @@ pigeons agent delete atlas
 ```
 
 With an agent key, use `me` instead of the handle.
+
+Allow or block contacts of one agent, or of `all`:
+
+```bash
+pigeons agent rules list atlas
+pigeons agent rules add atlas --allow partner.example
+pigeons agent rules add all --block spam.example --direction inbound
+pigeons agent rules remove atlas rul_abc123...
+```
+
+### approvals
+
+Decide on [messages that agents want to send](/docs/approvals/):
+
+```bash
+pigeons approvals list
+pigeons approvals show apr_abc123...
+pigeons approvals approve apr_abc123... --allow domain
+pigeons approvals reject apr_abc123... --reason "Not a customer"
+```
+
+A script with an agent key can wait for the answer, with `pigeons agent send ... --wait` or `pigeons approvals wait apr_abc123...`:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Approved and sent |
+| 10 | Rejected or withdrawn |
+| 11 | No answer yet |
+| 12 | Expired |
+
+### settings
+
+```bash
+pigeons settings
+pigeons settings set --approver-email you@yourdomain.com
+pigeons settings set --ai-notice none   # clears a setting
+```
+
+### audit
+
+```bash
+pigeons audit --agent atlas
+```
 
 ### key
 

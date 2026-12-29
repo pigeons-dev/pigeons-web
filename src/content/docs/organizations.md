@@ -55,7 +55,7 @@ To take a domain away from an organization, use `DELETE /v1/organizations/:id/do
 
 ## Defaults for an Organization
 
-An admin key can set two defaults for its own organization:
+An admin key can change these settings of its own organization:
 
 ```bash
 curl -X PATCH http://localhost:3891/v1/organization \
@@ -68,6 +68,8 @@ curl -X PATCH http://localhost:3891/v1/organization \
 |---|---|
 | `defaultDomain` | New agents created without an address get `<handle>@<defaultDomain>` |
 | `fromEmail` | Sender for email that does not name one. Sequences always use it, so an organization needs it to run them |
+| `approverEmail` | Who gets an email when an agent's message [waits for approval](/docs/approvals/) |
+| `aiNotice` | A line added to every email agents send. Off by default |
 
 `PIGEONS_FROM_EMAIL` is the sender of the Default organization only.
 

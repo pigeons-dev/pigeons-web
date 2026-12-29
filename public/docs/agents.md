@@ -78,7 +78,7 @@ curl http://localhost:3891/v1/agents/me -H "x-api-key: pgn_agt_..."
 curl http://localhost:3891/v1/agents/me/messages -H "x-api-key: pgn_agt_..."
 ```
 
-An agent key can read its agent, read and send its mail, and read and update its threads. It cannot change the agent, create keys or see other agents. Everything else answers `403`, and other agents answer `404`.
+An agent key can read its agent, read and send its mail, and read and update its threads. It can also follow its own approvals. It cannot change the agent, create keys or see other agents. Everything else answers `403`, and other agents answer `404`.
 
 ## Send and Read Mail
 
@@ -103,6 +103,10 @@ const { data: threads } = await pigeons.agents.threads.list('atlas', { status: '
 ```
 
 These are the same messages and threads as in the agent's [inbox](/docs/inboxes/), so filters, threading and reply extraction work the same way. The `inbox.message.received` [webhook](/docs/webhooks/) carries the `agent_id`.
+
+## Writing to Someone New
+
+With its own key, an agent can answer anyone who wrote to it. Its first message to someone new is held until a person approves it. An admin key is not held back. See [Approvals & Contact Rules](/docs/approvals/) to approve messages, change the policy, or allow and block contacts.
 
 ## Pause and Delete
 

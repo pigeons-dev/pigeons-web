@@ -228,20 +228,23 @@ volumes:
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `PIGEONS_PORT` | No | `3891` | HTTP server port |
-| `PIGEONS_DATABASE_URL` | No | in-memory | SQLite database URL. Use `file:/path/to/pigeons.db` for persistence |
-| `PIGEONS_AWS_ACCESS_KEY_ID` | Yes | | AWS access key for SES |
-| `PIGEONS_AWS_SECRET_ACCESS_KEY` | Yes | | AWS secret key for SES |
+| `PIGEONS_DATABASE_URL` | No | `file:data/pigeons.db` | libSQL URL: a SQLite file, or a hosted database such as Turso |
+| `PIGEONS_AWS_ACCESS_KEY_ID` | No | IAM role | AWS access key. Leave both key variables out to use an IAM role or the AWS default credentials |
+| `PIGEONS_AWS_SECRET_ACCESS_KEY` | No | IAM role | AWS secret key |
 | `PIGEONS_AWS_REGION` | Yes | | AWS region (e.g. `us-east-1`) |
 | `PIGEONS_FROM_EMAIL` | Yes | | Default sender email address |
 | `PIGEONS_API_KEY` | No | auto-generated | Pre-set API key instead of auto-generating |
 | `PIGEONS_PLATFORM_KEY` | No | | Turns on several [organizations](/docs/organizations/). `pgn_plat_` and at least 32 characters |
-| `PIGEONS_WEBHOOK_SECRET` | No | | Default webhook signing secret |
+| `PIGEONS_ENCRYPTION_KEY` | No | | Encrypts webhook secrets in the database. Create one with `openssl rand -base64 32` and keep it safe |
+| `PIGEONS_PREVIOUS_ENCRYPTION_KEYS` | No | | Older encryption keys, comma-separated, when you replace the key |
+| `PIGEONS_AUDIT_DAYS` | No | `90` | Days to keep the [audit log](/docs/approvals/) |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
 | `PIGEONS_WORKER_POLL_INTERVAL` | No | `1000` | Job queue poll interval in milliseconds |
 | `PIGEONS_INBOUND_S3_BUCKET` | No | | S3 bucket for inbound email storage |
 | `PIGEONS_INBOUND_S3_KEY_PREFIX` | No | | S3 key prefix for inbound emails (e.g. `inbound/`) |
 | `PIGEONS_OPEN_TRACKING` | No | `false` | Enable open tracking globally |
-| `PIGEONS_BASE_URL` | No | | Public base URL of this server (required for open tracking) |
+| `PIGEONS_BASE_URL` | No | | Public https URL of this server, used in unsubscribe, approval and open-tracking links |
+| `PIGEONS_SNS_TOPIC_ARNS` | No | Topics in your AWS account | Comma-separated SNS topic ARNs the server accepts events and inbound mail from |
 
 ## AWS SES Setup
 
@@ -415,11 +418,11 @@ All errors return a consistent JSON shape:
 |---|---|---|
 | 400 | `validation_error` | Invalid request body or parameters |
 | 401 | `authentication_error` | Missing or invalid API key |
-| 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused` or `organization_suspended` |
+| 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused`, `recipient_blocked`, `recipient_not_allowed` or `organization_suspended` |
 | 404 | `not_found` | Resource does not exist, or belongs to another organization |
-| 409 | `conflict` | Resource already exists (e.g. duplicate email) |
+| 409 | `conflict` | Resource already exists, or the action was already done. `code` can be `duplicate_message` or `approval_closed` |
 | 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required` or `no_mailbox` |
-| 429 | `rate_limit_error` | Too many requests |
+| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit` or `turn_limit` |
 | 500 | `internal_error` | Unexpected server error |
 
 ---
@@ -992,6 +995,8 @@ POST /v1/agents
 | `description` | `string` | No | What the agent does |
 | `labels` | `string[]` | No | Labels for grouping |
 | `metadata` | `object` | No | Custom key-value data |
+| `policy` | `object` | No | `inbound` (`allow`, `rules_only`) and `outbound` (`approve_new`, `allow`, `rules_only`) |
+| `limits` | `object` | No | `perRecipientPerHour`, `newRecipientsPerDay`, `turnsPerThreadPerHour` |
 
 Answers `409` with the code `handle_taken` or `address_taken` when either is in use.
 
@@ -1011,7 +1016,7 @@ PATCH /v1/agents/:agent
 DELETE /v1/agents/:agent
 ```
 
-`PATCH` takes `handle`, `name`, `description`, `labels`, `metadata`, `status`, and `email` for an agent that has no mailbox yet.
+`PATCH` takes `handle`, `name`, `description`, `labels`, `metadata`, `status`, `policy`, `limits`, and `email` for an agent that has no mailbox yet.
 
 ### Messages and threads
 
@@ -1024,7 +1029,54 @@ GET /v1/agents/:agent/threads/:threadId
 PATCH /v1/agents/:agent/threads/:threadId
 ```
 
-They take and return the same as the inbox endpoints below.
+They take and return the same as the inbox endpoints below. With an agent key, a message to someone new answers `202` and is [held](#approvals).
+
+### Contact rules
+
+```
+GET /v1/agents/:agent/rules
+POST /v1/agents/:agent/rules
+DELETE /v1/agents/:agent/rules/:ruleId
+```
+
+`GET`, `POST` and `DELETE` on `/v1/rules` do the same for the rules of the whole organization. Creating and deleting needs an admin key.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `action` | `string` | Yes | `allow` or `block` |
+| `match` | `string` | Yes | An address, or a domain with its subdomains |
+| `direction` | `string` | No | `inbound`, `outbound` or `both` (default) |
+
+---
+
+## Approvals
+
+See [Approvals & Contact Rules](/docs/approvals/) for a walkthrough. An agent key sees and cancels its own approvals only.
+
+```
+GET /v1/approvals
+GET /v1/approvals/:id
+POST /v1/approvals/:id/approve
+POST /v1/approvals/:id/reject
+POST /v1/approvals/:id/cancel
+```
+
+| Request | Takes |
+|---|---|
+| List | Query: `status` (`pending`, `approved`, `rejected`, `expired`, `canceled`), `agent`, `limit`, `cursor` |
+| Get | Query: `wait`, up to 30 seconds, to answer as soon as there is a decision |
+| Approve | `allow` (`address` or `domain`), and `subject`, `text` or `html` to change the message first |
+| Reject | `reason`, `block` (`address` or `domain`) |
+
+---
+
+## Audit Log
+
+```
+GET /v1/audit
+```
+
+**Query parameters:** `agent`, `action` (such as `message.held`), `limit`, `cursor`. Needs an admin key.
 
 ---
 
@@ -1043,7 +1095,7 @@ POST /v1/inboxes
 | `name` | `string` | Yes | Inbox name |
 | `emailAddress` | `string` | Yes | Email address for this inbox |
 | `description` | `string` | No | Description |
-| `webhookUrl` | `string` | No | URL to receive inbound message webhooks |
+| `webhookUrl` | `string` | No | https URL to receive inbound message webhooks. The response then holds `webhookSecret`, once |
 | `metadata` | `object` | No | Arbitrary metadata |
 | `labels` | `string[]` | No | Labels for categorization |
 
@@ -1099,7 +1151,9 @@ Designates this inbox as the catch-all for unmatched inbound emails. Only one in
 GET /v1/inboxes/:id/messages
 ```
 
-**Query parameters:** `limit`, `cursor`, `direction` (`inbound`, `outbound`), `thread_id`, `label`.
+**Query parameters:** `limit`, `cursor`, `direction` (`inbound`, `outbound`), `thread_id`, `label`, and `blocked=true` with an admin key for mail that rules kept from the agent.
+
+Inbound messages carry `trust`, `warnings` and `automatic`.
 
 ### Get a message
 
@@ -1124,6 +1178,8 @@ POST /v1/inboxes/:id/messages
 | `text` | `string` | Conditional | Plain text body |
 | `inReplyTo` | `string` | No | Message ID to reply to (maintains threading) |
 | `labels` | `string[]` | No | Labels |
+| `reason` | `string` | No | Shown to the person who approves the message, if it is held |
+| `expiresInHours` | `number` | No | How long to wait for that approval, at most 72 |
 
 ### List threads
 
@@ -1169,6 +1225,7 @@ POST /v1/webhooks
 | `url` | `string` | Yes | Endpoint URL |
 | `events` | `string[]` | Yes | Event types to subscribe to |
 | `secret` | `string` | No | Signing secret (min 16 chars). Auto-generated if omitted |
+| `agent` | `string` | No | Handle or ID of an agent, to hear about that agent only |
 
 The response includes the `secret` field. It is not returned on subsequent GET requests.
 
@@ -1198,6 +1255,13 @@ PATCH /v1/webhooks/:id
 | `events` | `string[]` | New event list |
 | `status` | `string` | `active` or `disabled` |
 
+### Deliveries
+
+```
+GET /v1/webhooks/:id/deliveries
+POST /v1/webhooks/:id/deliveries/:deliveryId/replay
+```
+
 ### Delete a webhook
 
 ```
@@ -1223,7 +1287,7 @@ POST /v1/api-keys
 | `expiresAt` | `string` | No | ISO 8601 expiration timestamp |
 | `agent` | `string` | No | Handle or ID of an agent. Makes a key that acts as that agent and takes no scopes |
 
-Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `stats`, or `*` for all.
+Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `approvals`, `audit`, `stats`, or `*` for all.
 
 **Response (201):** Includes the full API key in the `key` field. This is the only time the key is returned.
 
@@ -1262,7 +1326,7 @@ GET /v1/organization
 PATCH /v1/organization
 ```
 
-`PATCH` sets `defaultDomain` and `fromEmail`, and needs an admin key.
+`PATCH` sets `defaultDomain`, `fromEmail`, `approverEmail` and `aiNotice`, and needs an admin key.
 
 ### Manage organizations
 
@@ -1477,7 +1541,7 @@ await pigeons.contacts.delete('ctc_abc123...')
 ### Batch create
 
 ```typescript
-const result = await pigeons.contacts.batchCreate([
+const result = await pigeons.contacts.batch([
   { email: 'alice@example.com', firstName: 'Alice', tags: ['import'] },
   { email: 'bob@example.com', firstName: 'Bob', tags: ['import'] },
 ])
@@ -1488,11 +1552,8 @@ console.log(result.skipped) // 0
 ### Unsubscribe / Resubscribe
 
 ```typescript
-// Global unsubscribe
+// From everything
 await pigeons.contacts.unsubscribe('ctc_abc123...')
-
-// Per-topic unsubscribe
-await pigeons.contacts.unsubscribe('ctc_abc123...', { topicId: 'top_xyz...' })
 
 // Resubscribe
 await pigeons.contacts.resubscribe('ctc_abc123...')
@@ -1619,9 +1680,16 @@ const { data: messages } = await pigeons.agents.messages.list('atlas', { directi
 const { key } = await pigeons.apiKeys.create({ name: 'atlas runtime', agent: 'atlas' })
 const asAtlas = new Pigeons({ baseUrl: 'https://pigeons.yourdomain.com', apiKey: key })
 await asAtlas.agents.messages.list('me')
+
+// the first message to someone new waits for a person
+const result = await asAtlas.agents.messages.send('me', { to: 'new@example.com', subject: 'Hello', text: 'Hi' })
+if (isHeld(result)) {
+  await pigeons.approvals.approve(result.approvalId, { allow: 'address' })
+  console.log((await asAtlas.approvals.wait(result.approvalId)).status) // "approved"
+}
 ```
 
-More in [Agents](/docs/agents/).
+`isHeld` is exported by the package. More in [Agents](/docs/agents/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 
@@ -1771,6 +1839,8 @@ Both options can be set via environment variables instead:
 
 Constructor values take precedence over environment variables.
 
+Every method takes a dictionary with the same field names as the API, and returns a dictionary.
+
 ---
 
 ## Emails
@@ -1778,71 +1848,53 @@ Constructor values take precedence over environment variables.
 ### Send an email
 
 ```python
-email = pigeons.emails.send(
-    to="alice@example.com",
-    subject="Welcome!",
-    html="<h1>Welcome aboard</h1>",
-)
+email = pigeons.emails.send({
+    "to": "alice@example.com",
+    "subject": "Welcome!",
+    "html": "<h1>Welcome aboard</h1>",
+})
 
-print(email.id)      # msg_abc123...
-print(email.status)  # "queued"
+print(email["id"])      # msg_abc123...
+print(email["status"])  # "queued"
 ```
+
+`to` and `cc` also take a list of addresses.
 
 ### Send with a template
 
 ```python
-email = pigeons.emails.send(
-    to="alice@example.com",
-    template_id="welcome-email",  # slug or tpl_ ID
-    data={"name": "Alice", "company": "Acme"},
-)
-```
-
-### Multiple recipients
-
-```python
-email = pigeons.emails.send(
-    to=["alice@example.com", "bob@example.com"],
-    cc=["manager@example.com"],
-    subject="Team Update",
-    html="<p>Here is your update.</p>",
-)
+email = pigeons.emails.send({
+    "to": "alice@example.com",
+    "templateId": "welcome-email",  # slug or tpl_ ID
+    "data": {"name": "Alice", "company": "Acme"},
+})
 ```
 
 ### Schedule an email
 
 ```python
-email = pigeons.emails.send(
-    to="alice@example.com",
-    subject="Reminder",
-    text="Your trial expires tomorrow.",
-    scheduled_at="2024-06-01T09:00:00Z",
-)
+email = pigeons.emails.send({
+    "to": "alice@example.com",
+    "subject": "Reminder",
+    "text": "Your trial expires tomorrow.",
+    "scheduledAt": "2030-06-01T09:00:00Z",
+})
+
+pigeons.emails.cancel(email["id"])  # while it is still queued
 ```
 
-### Get email status
+### Get and list emails
 
 ```python
-email = pigeons.emails.get("msg_abc123...")
-print(email.status)  # "delivered"
-```
+email = pigeons.emails.get(email["id"])
+print(email["status"])
 
-### List emails
+page = pigeons.emails.list({"limit": 10, "status": "delivered"})
+for email in page["data"]:
+    print(email["id"], email["subject"], email["status"])
 
-```python
-page = pigeons.emails.list(limit=10, status="delivered")
-
-for email in page.data:
-    print(email.id, email.subject, email.status)
-
-if page.has_more:
-    next_page = pigeons.emails.list(cursor=page.next_cursor)
-```
-
-### Cancel a queued email
-
-```python
-cancelled = pigeons.emails.cancel("msg_abc123...")
+if page["has_more"]:
+    next_page = pigeons.emails.list({"cursor": page["next_cursor"]})
 ```
 
 ### Batch send
@@ -1858,9 +1910,7 @@ results = pigeons.emails.batch([
 
 ```python
 email = pigeons.emails.send(
-    to="alice@example.com",
-    subject="Order #123",
-    html="...",
+    {"to": "alice@example.com", "subject": "Order #123", "text": "Thank you"},
     idempotency_key="order-123-confirmation",
 )
 ```
@@ -1869,171 +1919,94 @@ email = pigeons.emails.send(
 
 ## Contacts
 
-### Create a contact
-
 ```python
-contact = pigeons.contacts.create(
-    email="alice@example.com",
-    first_name="Alice",
-    last_name="Smith",
-    tags=["newsletter", "beta"],
-    properties={"plan": "pro", "signup_source": "website"},
-)
-```
+contact = pigeons.contacts.create({
+    "email": "alice@example.com",
+    "firstName": "Alice",
+    "lastName": "Smith",
+    "tags": ["newsletter", "beta"],
+    "properties": {"plan": "pro"},
+})
 
-### Get a contact
-
-```python
-# By ID
-contact = pigeons.contacts.get("ctc_abc123...")
-
-# By email
-contact = pigeons.contacts.get("alice@example.com")
-```
-
-### Update a contact
-
-```python
-updated = pigeons.contacts.update("ctc_abc123...", tags=["newsletter", "vip"])
-```
-
-### List contacts
-
-```python
-page = pigeons.contacts.list(tag="newsletter", limit=50)
-```
-
-### Delete a contact
-
-```python
-pigeons.contacts.delete("ctc_abc123...")
+contact = pigeons.contacts.get("alice@example.com")  # by email or ID
+pigeons.contacts.update(contact["id"], {"tags": ["newsletter", "vip"]})
+page = pigeons.contacts.list({"tag": "newsletter", "limit": 50})
 ```
 
 ### Batch create
 
 ```python
-result = pigeons.contacts.batch_create([
-    {"email": "alice@example.com", "first_name": "Alice", "tags": ["import"]},
-    {"email": "bob@example.com", "first_name": "Bob", "tags": ["import"]},
+result = pigeons.contacts.batch([
+    {"email": "carol@example.com", "firstName": "Carol", "tags": ["import"]},
+    {"email": "bob@example.com", "firstName": "Bob", "tags": ["import"]},
 ])
-print(result.created)  # 2
-print(result.skipped)  # 0
+print(result["created"], result["skipped"])
 ```
 
-### Unsubscribe / Resubscribe
+### Unsubscribe, resubscribe and delete
 
 ```python
-# Global unsubscribe
-pigeons.contacts.unsubscribe("ctc_abc123...")
-
-# Per-topic unsubscribe
-pigeons.contacts.unsubscribe("ctc_abc123...", topic_id="top_xyz...")
-
-# Resubscribe
-pigeons.contacts.resubscribe("ctc_abc123...")
+pigeons.contacts.unsubscribe(contact["id"])
+pigeons.contacts.resubscribe(contact["id"])
+pigeons.contacts.delete("carol@example.com")
 ```
 
 ---
 
 ## Templates
 
-### Create a template
-
 ```python
-template = pigeons.templates.create(
-    slug="welcome-email",
-    name="Welcome Email",
-    subject="Welcome, {{name}}!",
-    body="<h1>Welcome to {{company}}</h1><p>Hi {{name}},</p>",
-    sample_data={"name": "Alice", "company": "Acme"},
-)
-```
+template = pigeons.templates.create({
+    "slug": "welcome-email",
+    "name": "Welcome Email",
+    "subject": "Welcome, {{name}}!",
+    "body": "<h1>Welcome to {{company}}</h1><p>Hi {{name}},</p>",
+    "sampleData": {"name": "Alice", "company": "Acme"},
+})
 
-### Get / Update / Delete
+preview = pigeons.templates.preview("welcome-email", {"name": "Alice", "company": "Acme"})
+print(preview["subject"])  # "Welcome, Alice!"
 
-```python
-tpl = pigeons.templates.get("welcome-email")  # by slug or ID
-updated = pigeons.templates.update("welcome-email", subject="New subject")
-pigeons.templates.delete("welcome-email")
-```
-
-### Preview a template
-
-```python
-preview = pigeons.templates.preview("welcome-email", data={"name": "Alice", "company": "Acme"})
-print(preview.subject)  # "Welcome, Alice!"
-print(preview.html)     # rendered HTML
+pigeons.templates.update("welcome-email", {"subject": "Hello, {{name}}!"})
 ```
 
 ---
 
 ## Campaigns
 
-### Create and send a campaign
-
 ```python
-campaign = pigeons.campaigns.create(
-    name="Product Launch",
-    template_id="product-launch",
-    template_data={"launch_date": "2024-06-01"},
-    audience_filter={"tags": {"contains": "newsletter"}},
-)
+campaign = pigeons.campaigns.create({
+    "name": "Product Launch",
+    "templateId": template["id"],
+    "templateData": {"company": "Acme"},
+    "audienceFilter": {"tags": {"contains": "newsletter"}},
+})
 
-# Send immediately
-pigeons.campaigns.send(campaign.id)
+pigeons.campaigns.send(campaign["id"], scheduled_at="2030-06-01T09:00:00Z")  # or now, without a time
+pigeons.campaigns.cancel(campaign["id"])
 
-# Or schedule
-pigeons.campaigns.send(campaign.id, scheduled_at="2024-06-01T09:00:00Z")
+print(pigeons.campaigns.get(campaign["id"])["stats"])
 ```
 
-### Campaign lifecycle
-
-```python
-pigeons.campaigns.pause(campaign.id)
-pigeons.campaigns.resume(campaign.id)
-pigeons.campaigns.cancel(campaign.id)
-```
-
-### Monitor stats
-
-```python
-campaign = pigeons.campaigns.get("cmp_abc123...")
-print(campaign.stats)
-# {"total": 500, "sent": 450, "delivered": 440, "opened": 120, ...}
-```
+`pause` and `resume` work on a campaign that is being sent.
 
 ---
 
 ## Sequences
 
-### Create a sequence
-
 ```python
-sequence = pigeons.sequences.create(
-    name="Onboarding",
-    steps=[
-        {"type": "email", "template_id": "welcome-email", "subject": "Welcome!"},
-        {"type": "delay", "delay_duration": "1d"},
-        {"type": "email", "template_id": "getting-started", "subject": "Getting Started"},
-        {"type": "delay", "delay_duration": "3d"},
-        {"type": "email", "template_id": "tips", "subject": "Pro Tips"},
+sequence = pigeons.sequences.create({
+    "name": "Onboarding",
+    "steps": [
+        {"type": "email", "templateId": template["id"], "subject": "Welcome!"},
+        {"type": "delay", "delayDuration": "1d"},
+        {"type": "email", "templateId": template["id"], "subject": "Getting Started"},
     ],
-)
-```
+})
 
-### Activate and enroll
-
-```python
-pigeons.sequences.activate(sequence.id)
-
-enrollment = pigeons.sequences.enroll(sequence.id, "ctc_abc123...")
-print(enrollment.status)  # "active"
-```
-
-### Monitor enrollments
-
-```python
-page = pigeons.sequences.enrollments(sequence.id, status="active")
+pigeons.sequences.activate(sequence["id"])
+enrollment = pigeons.sequences.enroll(sequence["id"], contact["id"])
+page = pigeons.sequences.enrollments(sequence["id"], status="active")
 ```
 
 ---
@@ -2049,61 +2022,43 @@ messages = pigeons.agents.messages.list("atlas", {"direction": "inbound"})["data
 key = pigeons.api_keys.create({"name": "atlas runtime", "agent": "atlas"})["key"]
 as_atlas = Pigeons(base_url="https://pigeons.yourdomain.com", api_key=key)
 as_atlas.agents.messages.list("me")
+
+# the first message to someone new waits for a person
+result = as_atlas.agents.messages.send("me", {"to": "new@example.com", "subject": "Hello", "text": "Hi"})
+if result.get("status") == "held":
+    pigeons.approvals.approve(result["approvalId"], {"allow": "address"})
+    print(as_atlas.approvals.wait(result["approvalId"])["status"])  # "approved"
 ```
 
-More in [Agents](/docs/agents/).
+More in [Agents](/docs/agents/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 
 ## Inboxes
 
-### Create an inbox
-
 ```python
-inbox = pigeons.inboxes.create(
-    name="Support",
-    email_address="support@yourdomain.com",
-    webhook_url="https://your-app.com/webhooks/email",
-)
-```
+inbox = pigeons.inboxes.create({
+    "name": "Support",
+    "emailAddress": "support@yourdomain.com",
+    "webhookUrl": "https://your-app.com/webhooks/email",
+})
 
-### Inbox operations
+sent = pigeons.inboxes.messages.create(inbox["id"], {
+    "to": "customer@example.com",
+    "subject": "Your ticket",
+    "text": "Thanks for reaching out.",
+})  # add "inReplyTo" with a message ID to answer in its thread
 
-```python
-pigeons.inboxes.pause(inbox.id)
-pigeons.inboxes.resume(inbox.id)
-pigeons.inboxes.set_catch_all(inbox.id)
-pigeons.inboxes.delete(inbox.id)
-```
+messages = pigeons.inboxes.messages.list(inbox["id"], {"direction": "outbound", "limit": 10})["data"]
+message = pigeons.inboxes.messages.get(inbox["id"], sent["id"])
 
-### Read messages
+threads = pigeons.inboxes.threads.list(inbox["id"], {"status": "open"})["data"]
+thread = pigeons.inboxes.threads.get(inbox["id"], sent["threadId"])
+pigeons.inboxes.threads.update(inbox["id"], sent["threadId"], {"status": "closed"})
 
-```python
-messages = pigeons.inboxes.messages.list(inbox.id, direction="inbound", limit=10)
-
-message = pigeons.inboxes.messages.get(inbox.id, "imsg_abc123...")
-```
-
-### Send from an inbox
-
-```python
-sent = pigeons.inboxes.messages.create(
-    inbox.id,
-    to="customer@example.com",
-    subject="Re: Your ticket",
-    html="<p>Thanks for reaching out.</p>",
-    in_reply_to="imsg_previous...",  # maintains thread
-)
-```
-
-### Threads
-
-```python
-threads = pigeons.inboxes.threads.list(inbox.id, status="open")
-
-thread = pigeons.inboxes.threads.get(inbox.id, "thr_abc123...")
-
-pigeons.inboxes.threads.update(inbox.id, "thr_abc123...", status="closed")
+pigeons.inboxes.set_catch_all(inbox["id"])
+pigeons.inboxes.pause(inbox["id"])
+pigeons.inboxes.resume(inbox["id"])
 ```
 
 ---
@@ -2111,13 +2066,13 @@ pigeons.inboxes.threads.update(inbox.id, "thr_abc123...", status="closed")
 ## Webhooks
 
 ```python
-webhook = pigeons.webhooks.create(
-    url="https://your-app.com/webhooks/pigeons",
-    events=["email.delivered", "email.bounced", "inbox.message.received"],
-)
+webhook = pigeons.webhooks.create({
+    "url": "https://your-app.com/webhooks/pigeons",
+    "events": ["email.delivered", "email.bounced", "inbox.message.received"],
+})
 
 # The secret is only returned on creation
-print(webhook.secret)  # "whsec_..."
+print(webhook["secret"])  # "whsec_..."
 ```
 
 ---
@@ -2125,12 +2080,11 @@ print(webhook.secret)  # "whsec_..."
 ## Domains
 
 ```python
-domain = pigeons.domains.add(domain="example.com")
-print(domain.records)  # DNS records to add
+domain = pigeons.domains.add({"domain": "example.com"})
+print(domain["records"])  # DNS records to add
 
-# Re-check verification
-verified = pigeons.domains.verify(domain.id)
-print(verified.verification_status)  # "verified"
+verified = pigeons.domains.verify(domain["id"])
+print(verified["verificationStatus"])
 ```
 
 ---
@@ -2145,11 +2099,11 @@ from pigeons import PigeonsError, NotFoundError, AuthError, RateLimitError
 try:
     pigeons.emails.get("msg_nonexistent")
 except NotFoundError as e:
-    print(e.message)      # "Email 'msg_nonexistent' not found"
+    print(e)              # "Email 'msg_nonexistent' not found"
     print(e.status_code)  # 404
     print(e.code)         # "not_found"
 except PigeonsError as e:
-    print(f"API error: {e.message}")
+    print(f"API error: {e}")
 ```
 
 Error classes:
@@ -2286,6 +2240,9 @@ pigeons sequences list           # list sequences
 
 ```bash
 pigeons webhooks list            # list webhooks
+pigeons webhooks create --endpoint https://your-app.com/hooks --events message.held
+pigeons webhooks deliveries whk_abc123...
+pigeons webhooks replay whk_abc123... wdl_def456...
 ```
 
 ### topics
@@ -2307,6 +2264,49 @@ pigeons agent delete atlas
 ```
 
 With an agent key, use `me` instead of the handle.
+
+Allow or block contacts of one agent, or of `all`:
+
+```bash
+pigeons agent rules list atlas
+pigeons agent rules add atlas --allow partner.example
+pigeons agent rules add all --block spam.example --direction inbound
+pigeons agent rules remove atlas rul_abc123...
+```
+
+### approvals
+
+Decide on [messages that agents want to send](/docs/approvals/):
+
+```bash
+pigeons approvals list
+pigeons approvals show apr_abc123...
+pigeons approvals approve apr_abc123... --allow domain
+pigeons approvals reject apr_abc123... --reason "Not a customer"
+```
+
+A script with an agent key can wait for the answer, with `pigeons agent send ... --wait` or `pigeons approvals wait apr_abc123...`:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Approved and sent |
+| 10 | Rejected or withdrawn |
+| 11 | No answer yet |
+| 12 | Expired |
+
+### settings
+
+```bash
+pigeons settings
+pigeons settings set --approver-email you@yourdomain.com
+pigeons settings set --ai-notice none   # clears a setting
+```
+
+### audit
+
+```bash
+pigeons audit --agent atlas
+```
 
 ### key
 
@@ -2449,7 +2449,9 @@ Add to your project's `.claude/settings.json` or global settings:
 
 ## Give Each Agent Its Own Key
 
-Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees five tools: `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message` and `update_thread_status`.
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees eight tools: `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, `list_approvals`, `get_approval` and `cancel_approval`.
+
+Its first message to someone new is [held until a person approves it](/docs/approvals/). The tool result tells the agent that nothing was sent and not to try again. No tool can approve a message.
 
 ## Available Tools
 
@@ -2484,6 +2486,14 @@ These take an agent handle or an inbox ID.
 | `get_thread` | Get a full conversation thread |
 | `reply_to_message` | Send a reply from an inbox, maintaining the conversation thread |
 | `update_thread_status` | Update thread status (open, closed, snoozed) |
+
+### Approval tools
+
+| Tool | Description |
+|---|---|
+| `list_approvals` | List messages that were held |
+| `get_approval` | See whether a held message was sent, or why it was rejected |
+| `cancel_approval` | Withdraw a held message |
 
 ### Contact tools
 
@@ -3210,7 +3220,7 @@ curl http://localhost:3891/v1/agents/me -H "x-api-key: pgn_agt_..."
 curl http://localhost:3891/v1/agents/me/messages -H "x-api-key: pgn_agt_..."
 ```
 
-An agent key can read its agent, read and send its mail, and read and update its threads. It cannot change the agent, create keys or see other agents. Everything else answers `403`, and other agents answer `404`.
+An agent key can read its agent, read and send its mail, and read and update its threads. It can also follow its own approvals. It cannot change the agent, create keys or see other agents. Everything else answers `403`, and other agents answer `404`.
 
 ## Send and Read Mail
 
@@ -3236,6 +3246,10 @@ const { data: threads } = await pigeons.agents.threads.list('atlas', { status: '
 
 These are the same messages and threads as in the agent's [inbox](/docs/inboxes/), so filters, threading and reply extraction work the same way. The `inbox.message.received` [webhook](/docs/webhooks/) carries the `agent_id`.
 
+## Writing to Someone New
+
+With its own key, an agent can answer anyone who wrote to it. Its first message to someone new is held until a person approves it. An admin key is not held back. See [Approvals & Contact Rules](/docs/approvals/) to approve messages, change the policy, or allow and block contacts.
+
 ## Pause and Delete
 
 ```bash
@@ -3253,6 +3267,167 @@ Deleting an agent revokes its keys. Its mail is kept in an archived inbox, so it
 An inbox is the mailbox of an agent. Everything under `/v1/inboxes` keeps working, and creating an inbox creates its agent.
 
 When you upgrade from a version before 0.2.0, every inbox that is not archived gets an agent. The handle comes from the address: `support@yourdomain.com` becomes `support`, or `support-yourdomain-com` when `support` is taken.
+
+
+============================================================
+Approvals & Contact Rules (approvals)
+============================================================
+
+# Approvals & Contact Rules
+
+## Overview
+
+An agent with its own key can answer anyone who wrote to it, unless that mail failed its sender check. Its first message to someone new waits until a person approves it. Contact rules, limits and trust labels decide the rest, and the audit log records it.
+
+This needs a Pigeons server of version 0.2.0 or later. It applies to [agent keys](/docs/agents/). An admin key acts for you, so only block rules hold it back.
+
+## When a Message Is Held
+
+The request answers `202`, and nothing is sent:
+
+```json
+{
+  "status": "held",
+  "approvalId": "apr_abc123...",
+  "message": "Not sent yet: this agent has not talked to new@example.com before, so a person has to approve this message.",
+  "expiresAt": "2026-01-18T10:30:00.000Z"
+}
+```
+
+The agent can say why it is writing with `reason`, which the person sees, and wait less than the usual 72 hours with `expiresInHours`. It should not send the message again. It can wait for the decision:
+
+```typescript
+import { isHeld } from '@pigeons/pigeons-ts'
+
+const result = await asAtlas.agents.messages.send('me', {
+  to: 'new@example.com',
+  subject: 'Your quote',
+  text: 'Here it is.',
+  reason: 'Asked for a quote on the phone',
+})
+if (isHeld(result)) {
+  const approval = await asAtlas.approvals.wait(result.approvalId)
+  console.log(approval.status) // approved, rejected, canceled or expired
+}
+```
+
+`approved` means the message was sent, and `messageId` names it. `decisionReason` says why it was rejected.
+
+People that a stranger copied in count as new too, so nobody can use your agent to reach them.
+
+## Decide
+
+### By email
+
+Set who is asked, and they get an email with a link:
+
+```bash
+pigeons settings set --approver-email you@yourdomain.com
+```
+
+The link opens a page that shows the message and has the buttons to approve or reject it. It needs `PIGEONS_BASE_URL` to be the public https URL of your server. Without it, the email lists the CLI commands instead. Messages held within ten minutes of the last email are gathered into the next one. Anyone with the link can decide, so do not forward it.
+
+### By CLI or API
+
+```bash
+pigeons approvals list
+pigeons approvals show apr_abc123...
+pigeons approvals approve apr_abc123... --allow domain
+pigeons approvals reject apr_abc123... --reason "Not a customer" --block address
+```
+
+```typescript
+await pigeons.approvals.approve('apr_abc123...', { allow: 'domain' })
+await pigeons.approvals.approve('apr_abc123...', { text: 'A better text' }) // change it first
+await pigeons.approvals.reject('apr_abc123...', { reason: 'Not a customer', block: 'address' })
+```
+
+`allow` and `block` remember the decision for that `address`, or for its whole `domain`. A public mail domain such as `gmail.com` cannot be allowed as a whole.
+
+Silence never sends: an approval nobody answers expires. A decision counts once, and an agent key can never make one.
+
+## Policy of an Agent
+
+| Field | Value | Meaning |
+|---|---|---|
+| `policy.outbound` | `approve_new` (default) | New people need approval |
+| | `allow` | It may write to anyone |
+| | `rules_only` | It may write only to contacts a rule allows |
+| `policy.inbound` | `allow` (default) | Everyone can write to it |
+| | `rules_only` | It sees only mail from verified senders that a rule allows |
+
+```bash
+pigeons agent update atlas --outbound allow
+```
+
+## Contact Rules
+
+A rule allows or blocks an address or a domain, with its subdomains, for one agent or for all of them:
+
+```bash
+pigeons agent rules add atlas --allow partner.example
+pigeons agent rules add all --block spam.example --direction inbound
+pigeons agent rules list atlas
+pigeons agent rules remove atlas rul_abc123...
+```
+
+When several rules match, a block for the whole organization always wins. After that, the agent's own rule comes before the organization's, an address before a domain, and a block before an allow.
+
+Blocked mail is stored but never shown to the agent. Read it with an admin key and `?blocked=true`. An allow rule counts only when the sender is verified, because anyone can write any address in From.
+
+## Limits
+
+| Field | Default | Code when reached |
+|---|---|---|
+| `limits.perRecipientPerHour` | 20 messages to one person | `recipient_limit` |
+| `limits.newRecipientsPerDay` | 50 new people | `new_recipient_limit` |
+| `limits.turnsPerThreadPerHour` | 20 messages in one thread | `turn_limit` |
+
+Over a limit the answer is `429`. The same message to the same person within ten minutes answers `409` with `duplicate_message`. Change the limits of an agent with `PATCH /v1/agents/:agent`:
+
+```json
+{ "limits": { "turnsPerThreadPerHour": 40 } }
+```
+
+## Trust Labels
+
+Every inbound message says how far to trust it:
+
+| `trust` | Meaning |
+|---|---|
+| `allowed` | Verified, and a rule allows the sender |
+| `known` | Verified, and the agent has written to them before |
+| `stranger` | Verified, and new |
+| `unverified` | The sender could not be confirmed. The address may be forged |
+
+Verified means that DMARC passed. `warnings` lists what looked odd, and never blocks a message:
+
+| Warning | Meaning |
+|---|---|
+| `sender_check_failed` | The mail failed DMARC, so replies need approval |
+| `hidden_text` | The HTML holds text a person would not see |
+| `invisible_characters` | The text holds characters that do not show |
+| `reply_to_differs` | Replies would go to another domain than the sender's |
+
+`automatic` is `true` for out-of-office replies, bounces and mailing lists. An agent should not answer those.
+
+## Tell People an AI Wrote It
+
+Pigeons can add a line to every email that agents send. It is off by default:
+
+```bash
+pigeons settings set --ai-notice "Written by an AI agent"
+```
+
+Some laws, such as the EU AI Act, can require you to tell people that they are dealing with an AI. Whether that applies to you, and what the line must say, is for you to decide.
+
+## Audit Log
+
+```bash
+pigeons audit --agent atlas
+```
+
+It shows who sent, held, approved, rejected, blocked and changed what. It holds addresses and ids, never the text of a message. Entries are kept for 90 days, or as long as `PIGEONS_AUDIT_DAYS` says.
 
 
 ============================================================
@@ -3385,24 +3560,24 @@ The `emailAddress` must belong to a domain with inbound capabilities configured.
 
 ## Webhook Delivery
 
-When a message arrives, Pigeons fires a webhook to the inbox's `webhookUrl` (if set) and to any globally registered webhooks subscribed to `inbox.message.received`.
-
-Webhook payload:
+When a message arrives, Pigeons sends `inbox.message.received` to the inbox's `webhookUrl`, if it has one, and to every webhook that subscribes to the event. When you set `webhookUrl`, the response holds a `webhookSecret` once: use it to [verify deliveries](/docs/webhooks/).
 
 ```json
 {
   "event": "inbox.message.received",
   "data": {
+    "agent_id": "agt_abc123...",
     "inbox_id": "inb_abc123...",
     "message_id": "imsg_xyz789...",
-    "thread_id": "thr_def456...",
-    "from": "customer@example.com",
-    "to": ["support@yourdomain.com"],
-    "subject": "Help with my order",
-    "text": "I need help with order #123...",
-    "direction": "inbound"
+    "thread_id": "thr_def456..."
   }
 }
+```
+
+The payload holds ids only. Fetch the message with them:
+
+```typescript
+const message = await pigeons.inboxes.messages.get(data.inbox_id, data.message_id)
 ```
 
 ## Threading
@@ -3476,6 +3651,8 @@ Inbound messages include both the full content and extracted content:
 | `extractedText` | Just the new reply as plain text |
 
 Use the `extracted*` fields to show only the new content without quoted reply chains.
+
+Inbound messages also carry `trust`, `warnings` and `automatic`, which say how far to trust them. See [Trust Labels](/docs/approvals/).
 
 ## Catch-All Inbox
 
@@ -3850,10 +4027,17 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `email.failed` | An email fails to send |
 | `inbox.message.received` | An inbound email arrives at an inbox |
 | `inbox.message.sent` | An outbound email is sent from an inbox |
+| `message.held` | An agent's message waits for a person to approve it |
+| `message.approved` | A held message was approved and sent |
+| `message.rejected` | A held message was rejected |
+| `message.canceled` | A held message was withdrawn |
+| `message.expired` | Nobody decided in time, so the message was not sent |
+| `message.blocked` | A rule kept an inbound email from an agent |
+| `thread.limit_reached` | An agent sent too many messages in one thread |
 | `contact.created` | A new contact is created |
 | `contact.updated` | A contact is updated |
 | `contact.unsubscribed` | A contact unsubscribes |
-| `campaign.sent` | A campaign email is sent |
+| `campaign.sent` | A campaign starts sending |
 | `campaign.completed` | A campaign finishes sending to all recipients |
 | `sequence.step.sent` | A sequence step email is sent |
 
@@ -3878,7 +4062,9 @@ const webhook = await pigeons.webhooks.create({
 console.log(webhook.secret) // "whsec_..."  -  only returned on creation
 ```
 
-A signing secret is auto-generated if you don't provide one (minimum 16 characters). The secret is only returned in the create response. Store it securely.
+A signing secret is auto-generated if you don't provide one (minimum 16 characters). The secret is only returned in the create response. Store it securely. The URL must use https.
+
+To hear about one agent only, pass its handle or id as `agent`.
 
 ## Payload Format
 
@@ -3898,10 +4084,11 @@ Every webhook delivery is a POST request with a JSON body:
 
 | Header | Description |
 |---|---|
-| `Content-Type` | `application/json` |
-| `X-Pigeons-Signature` | HMAC-SHA256 signature of the request body |
+| `webhook-id` | Unique delivery ID (`wdl_...`). It stays the same when a delivery is retried or replayed |
+| `webhook-timestamp` | When this attempt was sent, in seconds since 1970 |
+| `webhook-signature` | Signature of the ID, the timestamp and the body |
 | `X-Pigeons-Event` | Event type (e.g. `email.delivered`) |
-| `X-Pigeons-Delivery` | Unique delivery ID (`wdl_...`) |
+| `X-Pigeons-Signature` | Older signature, of the body only. Use `webhook-signature` instead |
 
 ### Example payloads
 
@@ -3936,14 +4123,26 @@ Every webhook delivery is a POST request with a JSON body:
 {
   "event": "inbox.message.received",
   "data": {
+    "agent_id": "agt_abc123...",
     "inbox_id": "inb_abc123...",
     "message_id": "imsg_xyz789...",
-    "thread_id": "thr_def456...",
-    "from": "customer@example.com",
-    "to": ["support@yourdomain.com"],
-    "subject": "Help with my order",
-    "text": "I need help with order #123...",
-    "direction": "inbound"
+    "thread_id": "thr_def456..."
+  }
+}
+```
+
+The payload holds ids, not the message. Fetch it with `GET /v1/inboxes/:id/messages/:messageId`.
+
+**message.held:**
+
+```json
+{
+  "event": "message.held",
+  "data": {
+    "approval_id": "apr_abc123...",
+    "agent_id": "agt_abc123...",
+    "inbox_id": "inb_abc123...",
+    "status": "pending"
   }
 }
 ```
@@ -3962,31 +4161,26 @@ Every webhook delivery is a POST request with a JSON body:
 
 ## Signature Verification
 
-Every delivery is signed with your webhook's secret using HMAC-SHA256. Verify signatures to ensure requests come from your Pigeons instance.
+Deliveries are signed the [Standard Webhooks](https://www.standardwebhooks.com) way, so its libraries verify them and reject old ones. Pass the raw request body, not parsed JSON.
 
 ### Node.js
 
 ```typescript
-import { createHmac } from 'crypto'
+import express from 'express'
+import { Webhook } from 'standardwebhooks'
 
-function verifySignature(body: string, signature: string, secret: string): boolean {
-  const expected = createHmac('sha256', secret).update(body).digest('hex')
-  return expected === signature
-}
+const webhook = new Webhook('whsec_your_secret')
 
-// In your webhook handler:
-app.post('/webhooks/pigeons', (req, res) => {
-  const signature = req.headers['x-pigeons-signature'] as string
-  const rawBody = JSON.stringify(req.body)
-
-  if (!verifySignature(rawBody, signature, 'whsec_your_secret')) {
+app.post('/webhooks/pigeons', express.raw({ type: 'application/json' }), (req, res) => {
+  let payload
+  try {
+    payload = webhook.verify(req.body.toString(), req.headers as Record<string, string>)
+  } catch {
     return res.status(401).send('Invalid signature')
   }
 
-  // Process the event
-  const { event, data } = req.body
+  const { event, data } = payload as { event: string; data: Record<string, unknown> }
   console.log(`Received ${event}:`, data)
-
   res.status(200).send('ok')
 })
 ```
@@ -3994,16 +4188,12 @@ app.post('/webhooks/pigeons', (req, res) => {
 ### Python
 
 ```python
-import hmac
-import hashlib
+from standardwebhooks import Webhook
 
-def verify_signature(body: bytes, signature: str, secret: str) -> bool:
-    expected = hmac.new(
-        secret.encode(),
-        body,
-        hashlib.sha256,
-    ).hexdigest()
-    return hmac.compare_digest(expected, signature)
+webhook = Webhook("whsec_your_secret")
+
+# Raises if the signature is wrong or the delivery is more than five minutes old
+payload = webhook.verify(raw_body, request.headers)
 ```
 
 ## Retry Policy
@@ -4014,8 +4204,7 @@ Failed deliveries are retried with exponential backoff:
 |---|---|
 | 1 | Immediate |
 | 2 | 1 minute |
-| 3 | 5 minutes |
-| 4 (final) | 15 minutes |
+| 3 (final) | 5 minutes |
 
 A delivery is considered failed if:
 
@@ -4023,7 +4212,7 @@ A delivery is considered failed if:
 - The request times out (10 second timeout)
 - The connection fails
 
-After 3 retry attempts, the delivery is abandoned.
+After the third attempt, the delivery is abandoned. You can still replay it.
 
 ### Auto-disable
 
@@ -4054,6 +4243,17 @@ curl -X PATCH http://localhost:3891/v1/webhooks/whk_abc123... \
   -H "Content-Type: application/json" \
   -d '{"events": ["email.delivered", "email.bounced", "email.complained"]}'
 ```
+
+### Deliveries and replay
+
+See what was sent and how your endpoint answered, and send a delivery again:
+
+```bash
+pigeons webhooks deliveries whk_abc123...
+pigeons webhooks replay whk_abc123... wdl_def456...
+```
+
+A replayed delivery keeps its `webhook-id`, so your endpoint can tell that it already handled it.
 
 ### Delete
 
@@ -4128,7 +4328,7 @@ To take a domain away from an organization, use `DELETE /v1/organizations/:id/do
 
 ## Defaults for an Organization
 
-An admin key can set two defaults for its own organization:
+An admin key can change these settings of its own organization:
 
 ```bash
 curl -X PATCH http://localhost:3891/v1/organization \
@@ -4141,6 +4341,8 @@ curl -X PATCH http://localhost:3891/v1/organization \
 |---|---|
 | `defaultDomain` | New agents created without an address get `<handle>@<defaultDomain>` |
 | `fromEmail` | Sender for email that does not name one. Sequences always use it, so an organization needs it to run them |
+| `approverEmail` | Who gets an email when an agent's message [waits for approval](/docs/approvals/) |
+| `aiNotice` | A line added to every email agents send. Off by default |
 
 `PIGEONS_FROM_EMAIL` is the sender of the Default organization only.
 

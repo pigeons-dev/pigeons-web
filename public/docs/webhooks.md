@@ -16,10 +16,17 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `email.failed` | An email fails to send |
 | `inbox.message.received` | An inbound email arrives at an inbox |
 | `inbox.message.sent` | An outbound email is sent from an inbox |
+| `message.held` | An agent's message waits for a person to approve it |
+| `message.approved` | A held message was approved and sent |
+| `message.rejected` | A held message was rejected |
+| `message.canceled` | A held message was withdrawn |
+| `message.expired` | Nobody decided in time, so the message was not sent |
+| `message.blocked` | A rule kept an inbound email from an agent |
+| `thread.limit_reached` | An agent sent too many messages in one thread |
 | `contact.created` | A new contact is created |
 | `contact.updated` | A contact is updated |
 | `contact.unsubscribed` | A contact unsubscribes |
-| `campaign.sent` | A campaign email is sent |
+| `campaign.sent` | A campaign starts sending |
 | `campaign.completed` | A campaign finishes sending to all recipients |
 | `sequence.step.sent` | A sequence step email is sent |
 
@@ -44,7 +51,9 @@ const webhook = await pigeons.webhooks.create({
 console.log(webhook.secret) // "whsec_..."  -  only returned on creation
 ```
 
-A signing secret is auto-generated if you don't provide one (minimum 16 characters). The secret is only returned in the create response. Store it securely.
+A signing secret is auto-generated if you don't provide one (minimum 16 characters). The secret is only returned in the create response. Store it securely. The URL must use https.
+
+To hear about one agent only, pass its handle or id as `agent`.
 
 ## Payload Format
 
@@ -64,10 +73,11 @@ Every webhook delivery is a POST request with a JSON body:
 
 | Header | Description |
 |---|---|
-| `Content-Type` | `application/json` |
-| `X-Pigeons-Signature` | HMAC-SHA256 signature of the request body |
+| `webhook-id` | Unique delivery ID (`wdl_...`). It stays the same when a delivery is retried or replayed |
+| `webhook-timestamp` | When this attempt was sent, in seconds since 1970 |
+| `webhook-signature` | Signature of the ID, the timestamp and the body |
 | `X-Pigeons-Event` | Event type (e.g. `email.delivered`) |
-| `X-Pigeons-Delivery` | Unique delivery ID (`wdl_...`) |
+| `X-Pigeons-Signature` | Older signature, of the body only. Use `webhook-signature` instead |
 
 ### Example payloads
 
@@ -102,14 +112,26 @@ Every webhook delivery is a POST request with a JSON body:
 {
   "event": "inbox.message.received",
   "data": {
+    "agent_id": "agt_abc123...",
     "inbox_id": "inb_abc123...",
     "message_id": "imsg_xyz789...",
-    "thread_id": "thr_def456...",
-    "from": "customer@example.com",
-    "to": ["support@yourdomain.com"],
-    "subject": "Help with my order",
-    "text": "I need help with order #123...",
-    "direction": "inbound"
+    "thread_id": "thr_def456..."
+  }
+}
+```
+
+The payload holds ids, not the message. Fetch it with `GET /v1/inboxes/:id/messages/:messageId`.
+
+**message.held:**
+
+```json
+{
+  "event": "message.held",
+  "data": {
+    "approval_id": "apr_abc123...",
+    "agent_id": "agt_abc123...",
+    "inbox_id": "inb_abc123...",
+    "status": "pending"
   }
 }
 ```
@@ -128,31 +150,26 @@ Every webhook delivery is a POST request with a JSON body:
 
 ## Signature Verification
 
-Every delivery is signed with your webhook's secret using HMAC-SHA256. Verify signatures to ensure requests come from your Pigeons instance.
+Deliveries are signed the [Standard Webhooks](https://www.standardwebhooks.com) way, so its libraries verify them and reject old ones. Pass the raw request body, not parsed JSON.
 
 ### Node.js
 
 ```typescript
-import { createHmac } from 'crypto'
+import express from 'express'
+import { Webhook } from 'standardwebhooks'
 
-function verifySignature(body: string, signature: string, secret: string): boolean {
-  const expected = createHmac('sha256', secret).update(body).digest('hex')
-  return expected === signature
-}
+const webhook = new Webhook('whsec_your_secret')
 
-// In your webhook handler:
-app.post('/webhooks/pigeons', (req, res) => {
-  const signature = req.headers['x-pigeons-signature'] as string
-  const rawBody = JSON.stringify(req.body)
-
-  if (!verifySignature(rawBody, signature, 'whsec_your_secret')) {
+app.post('/webhooks/pigeons', express.raw({ type: 'application/json' }), (req, res) => {
+  let payload
+  try {
+    payload = webhook.verify(req.body.toString(), req.headers as Record<string, string>)
+  } catch {
     return res.status(401).send('Invalid signature')
   }
 
-  // Process the event
-  const { event, data } = req.body
+  const { event, data } = payload as { event: string; data: Record<string, unknown> }
   console.log(`Received ${event}:`, data)
-
   res.status(200).send('ok')
 })
 ```
@@ -160,16 +177,12 @@ app.post('/webhooks/pigeons', (req, res) => {
 ### Python
 
 ```python
-import hmac
-import hashlib
+from standardwebhooks import Webhook
 
-def verify_signature(body: bytes, signature: str, secret: str) -> bool:
-    expected = hmac.new(
-        secret.encode(),
-        body,
-        hashlib.sha256,
-    ).hexdigest()
-    return hmac.compare_digest(expected, signature)
+webhook = Webhook("whsec_your_secret")
+
+# Raises if the signature is wrong or the delivery is more than five minutes old
+payload = webhook.verify(raw_body, request.headers)
 ```
 
 ## Retry Policy
@@ -180,8 +193,7 @@ Failed deliveries are retried with exponential backoff:
 |---|---|
 | 1 | Immediate |
 | 2 | 1 minute |
-| 3 | 5 minutes |
-| 4 (final) | 15 minutes |
+| 3 (final) | 5 minutes |
 
 A delivery is considered failed if:
 
@@ -189,7 +201,7 @@ A delivery is considered failed if:
 - The request times out (10 second timeout)
 - The connection fails
 
-After 3 retry attempts, the delivery is abandoned.
+After the third attempt, the delivery is abandoned. You can still replay it.
 
 ### Auto-disable
 
@@ -220,6 +232,17 @@ curl -X PATCH http://localhost:3891/v1/webhooks/whk_abc123... \
   -H "Content-Type: application/json" \
   -d '{"events": ["email.delivered", "email.bounced", "email.complained"]}'
 ```
+
+### Deliveries and replay
+
+See what was sent and how your endpoint answered, and send a delivery again:
+
+```bash
+pigeons webhooks deliveries whk_abc123...
+pigeons webhooks replay whk_abc123... wdl_def456...
+```
+
+A replayed delivery keeps its `webhook-id`, so your endpoint can tell that it already handled it.
 
 ### Delete
 

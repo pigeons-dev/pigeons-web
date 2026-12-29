@@ -26,6 +26,7 @@ const sections = [
   { slug: "contacts", title: "Contacts" },
   { slug: "templates", title: "Templates" },
   { slug: "agents", title: "Agents" },
+  { slug: "approvals", title: "Approvals & Contact Rules" },
   { slug: "inboxes", title: "Inboxes" },
   { slug: "campaigns", title: "Campaigns & Sequences" },
   { slug: "webhooks", title: "Webhooks" },

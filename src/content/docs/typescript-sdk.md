@@ -170,7 +170,7 @@ await pigeons.contacts.delete('ctc_abc123...')
 ### Batch create
 
 ```typescript
-const result = await pigeons.contacts.batchCreate([
+const result = await pigeons.contacts.batch([
   { email: 'alice@example.com', firstName: 'Alice', tags: ['import'] },
   { email: 'bob@example.com', firstName: 'Bob', tags: ['import'] },
 ])
@@ -181,11 +181,8 @@ console.log(result.skipped) // 0
 ### Unsubscribe / Resubscribe
 
 ```typescript
-// Global unsubscribe
+// From everything
 await pigeons.contacts.unsubscribe('ctc_abc123...')
-
-// Per-topic unsubscribe
-await pigeons.contacts.unsubscribe('ctc_abc123...', { topicId: 'top_xyz...' })
 
 // Resubscribe
 await pigeons.contacts.resubscribe('ctc_abc123...')
@@ -312,9 +309,16 @@ const { data: messages } = await pigeons.agents.messages.list('atlas', { directi
 const { key } = await pigeons.apiKeys.create({ name: 'atlas runtime', agent: 'atlas' })
 const asAtlas = new Pigeons({ baseUrl: 'https://pigeons.yourdomain.com', apiKey: key })
 await asAtlas.agents.messages.list('me')
+
+// the first message to someone new waits for a person
+const result = await asAtlas.agents.messages.send('me', { to: 'new@example.com', subject: 'Hello', text: 'Hi' })
+if (isHeld(result)) {
+  await pigeons.approvals.approve(result.approvalId, { allow: 'address' })
+  console.log((await asAtlas.approvals.wait(result.approvalId)).status) // "approved"
+}
 ```
 
-More in [Agents](/docs/agents/).
+`isHeld` is exported by the package. More in [Agents](/docs/agents/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 

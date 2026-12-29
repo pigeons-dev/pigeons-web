@@ -63,7 +63,9 @@ Add to your project's `.claude/settings.json` or global settings:
 
 ## Give Each Agent Its Own Key
 
-Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees five tools: `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message` and `update_thread_status`.
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees eight tools: `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message`, `update_thread_status`, `list_approvals`, `get_approval` and `cancel_approval`.
+
+Its first message to someone new is [held until a person approves it](/docs/approvals/). The tool result tells the agent that nothing was sent and not to try again. No tool can approve a message.
 
 ## Available Tools
 
@@ -98,6 +100,14 @@ These take an agent handle or an inbox ID.
 | `get_thread` | Get a full conversation thread |
 | `reply_to_message` | Send a reply from an inbox, maintaining the conversation thread |
 | `update_thread_status` | Update thread status (open, closed, snoozed) |
+
+### Approval tools
+
+| Tool | Description |
+|---|---|
+| `list_approvals` | List messages that were held |
+| `get_approval` | See whether a held message was sent, or why it was rejected |
+| `cancel_approval` | Withdraw a held message |
 
 ### Contact tools
 
