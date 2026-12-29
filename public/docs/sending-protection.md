@@ -64,14 +64,14 @@ A later report never makes a message look better: when one recipient bounced, a 
 
 ## The pause
 
-Pigeons counts, for each organization, how many recipients it wrote to in the last 7 days and how many of them bounced for good or complained.
+Pigeons counts, for each organization, how many recipients outside its own domains it wrote to in the last 7 days, and how many of them bounced for good or complained. Mail an organization sends to itself is left out, so it cannot water down the share.
 
 | Share of recipients | Bounced | Reported as spam |
 |---|---|---|
 | Warning | 2.5% | 0.05% |
 | Pause | 5% | 0.1% |
 
-Nothing is judged before 100 recipients. A warning is a `sending.warning` webhook and an entry in the audit log, at most once a day. A pause refuses every email the organization tries to send with `403` and the code `sending_paused`, and fires `sending.paused`. Mail that was already accepted fails with the same reason. Slack messages and tasks are not affected.
+Nothing is judged before 100 such recipients. A warning is a `sending.warning` webhook and an entry in the audit log, at most once a day. A pause refuses every email the organization tries to send with `403` and the code `sending_paused`, and fires `sending.paused`. Mail that was already accepted fails with the same reason. Slack messages and tasks are not affected.
 
 ```bash
 pigeons sending
@@ -81,8 +81,8 @@ pigeons sending
 Sending:     paused since 2027-01-05T09:30:00.000Z, because too much of its mail bounced
 Today:       212 recipients, 180 of them outside your domains
 Daily limit: none
-Last 7 days: 1000 recipients, 50 bounced (5.0%), 0 reported as spam (0.00%)
-Paused at:   5.0% bounced or 0.10% reported as spam, once 100 recipients were written to
+Last 7 days: 1000 recipients outside your domains, 50 bounced (5.0%), 0 reported as spam (0.00%)
+Paused at:   5.0% bounced or 0.10% reported as spam, once 100 outside recipients were written to
 ```
 
 Find out why the mail came back before you resume: the list of suppressed addresses shows which ones, and usually it is an old or bought list of addresses. Resuming starts the count afresh, so the next bounce does not pause the organization again at once.
