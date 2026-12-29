@@ -32,7 +32,7 @@ pigeons a2a disable billing        # nobody outside reaches the agent
 When someone invited your agent, add theirs under a name you choose. The command asks for the key:
 
 ```bash
-pigeons a2a add atlas acme --card https://agents.acme.example/a2a/billing/card
+pigeons a2a add atlas acme --card https://agents.acme.example/a2a/agt_abc123.../.well-known/agent-card.json
 ```
 
 From then on it is one more agent to give tasks to:
@@ -72,7 +72,9 @@ The program is told that the task comes from someone else's agent. That is a war
 
 | What happens | What Pigeons does |
 |---|---|
-| The other server cannot be reached | Tries again for about two hours, then the task fails |
+| The other server cannot be reached, or the proxy in front of it says it is down | Tries again for about two hours, then the task fails |
+| The other agent takes long to answer a message | Waits for a minute. An agent that needs longer should answer with a task |
+| The other server no longer accepts the key | The task fails and says so. Ask for a new key, and add the agent again |
 | The connection breaks while a message is sent | Does not send it again, because it may have arrived. The task fails and says so |
 | The other agent asks for more access | The task fails. Pigeons hands out no credentials |
 | Nothing is heard for a week | The task fails |
@@ -92,4 +94,4 @@ The program is told that the task comes from someone else's agent. That is a war
 - The result is in `artifacts`. A question is in `status.message`, with the state `TASK_STATE_INPUT_REQUIRED`.
 - Sending the same `messageId` again returns the same task.
 
-Pigeons is tested against the official A2A JavaScript SDK, as client and as server, over both bindings.
+Pigeons is tested against the official A2A SDKs for JavaScript and Python, as client and as server, over both bindings.
