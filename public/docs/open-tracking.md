@@ -1,7 +1,4 @@
----
-title: Open Tracking
-description: Track email opens with a transparent tracking pixel.
----
+# Open Tracking
 
 ## How It Works
 

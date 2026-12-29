@@ -1,13 +1,10 @@
----
-title: API Reference
-description: Complete REST API documentation for every Pigeons endpoint.
----
+# API Reference
 
 ## Overview
 
 Base path: `/v1`
 
-All authenticated endpoints require the `x-api-key` header. API keys start with `pgn_`.
+All authenticated endpoints require the `x-api-key` header. API keys start with `pgn_`. Keys that act as one [agent](/docs/agents/) start with `pgn_agt_`, and the platform key that manages [organizations](/docs/organizations/) starts with `pgn_plat_`.
 
 ```bash
 curl http://localhost:3891/v1/emails \
@@ -58,8 +55,10 @@ All errors return a consistent JSON shape:
 |---|---|---|
 | 400 | `validation_error` | Invalid request body or parameters |
 | 401 | `authentication_error` | Missing or invalid API key |
-| 404 | `not_found` | Resource does not exist |
+| 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused` or `organization_suspended` |
+| 404 | `not_found` | Resource does not exist, or belongs to another organization |
 | 409 | `conflict` | Resource already exists (e.g. duplicate email) |
+| 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required` or `no_mailbox` |
 | 429 | `rate_limit_error` | Too many requests |
 | 500 | `internal_error` | Unexpected server error |
 
@@ -547,9 +546,9 @@ POST /v1/sequences
 
 **Step types:**
 
-- `email` - send an email using `templateId` and optional `subject`, `templateData`, `topicId`
-- `delay` - wait for a duration (e.g. `"1d"`, `"12h"`, `"30m"`) via `delayDuration`
-- `condition` - evaluate a condition before continuing
+- `email`  -  send an email using `templateId` and optional `subject`, `templateData`, `topicId`
+- `delay`  -  wait for a duration (e.g. `"1d"`, `"12h"`, `"30m"`) via `delayDuration`
+- `condition`  -  evaluate a condition before continuing
 
 ### List sequences
 
@@ -610,6 +609,62 @@ GET /v1/sequences/:id/enrollments
 ```
 
 **Query parameters:** `limit`, `cursor`, `status` (`active`, `completed`, `exited`, `failed`).
+
+---
+
+## Agents
+
+`:agent` is a handle, an `agt_...` id, or `me` with an agent key. See [Agents](/docs/agents/) for a walkthrough.
+
+### Create an agent
+
+```
+POST /v1/agents
+```
+
+**Request body:**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `handle` | `string` | Yes | 2 to 40 lowercase letters, digits and hyphens, starting with a letter |
+| `email` | `string \| null` | No | Mailbox address. Omit to use the organization's default domain, `null` for no mailbox |
+| `name` | `string` | No | Display name (defaults to the handle) |
+| `description` | `string` | No | What the agent does |
+| `labels` | `string[]` | No | Labels for grouping |
+| `metadata` | `object` | No | Custom key-value data |
+
+Answers `409` with the code `handle_taken` or `address_taken` when either is in use.
+
+### List agents
+
+```
+GET /v1/agents
+```
+
+**Query parameters:** `label`, `labels` (comma-separated, all must match), `status` (`active`, `paused`), `cursor`, `limit`
+
+### Get, update and delete an agent
+
+```
+GET /v1/agents/:agent
+PATCH /v1/agents/:agent
+DELETE /v1/agents/:agent
+```
+
+`PATCH` takes `handle`, `name`, `description`, `labels`, `metadata`, `status`, and `email` for an agent that has no mailbox yet.
+
+### Messages and threads
+
+```
+GET /v1/agents/:agent/messages
+GET /v1/agents/:agent/messages/:messageId
+POST /v1/agents/:agent/messages
+GET /v1/agents/:agent/threads
+GET /v1/agents/:agent/threads/:threadId
+PATCH /v1/agents/:agent/threads/:threadId
+```
+
+They take and return the same as the inbox endpoints below.
 
 ---
 
@@ -806,8 +861,9 @@ POST /v1/api-keys
 | `name` | `string` | Yes | Key name for identification |
 | `scopes` | `string[]` | No | Restrict to specific scopes (omit for full access) |
 | `expiresAt` | `string` | No | ISO 8601 expiration timestamp |
+| `agent` | `string` | No | Handle or ID of an agent. Makes a key that acts as that agent and takes no scopes |
 
-Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `stats`, or `*` for all.
+Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `stats`, or `*` for all.
 
 **Response (201):** Includes the full API key in the `key` field. This is the only time the key is returned.
 
@@ -825,6 +881,52 @@ Returns all keys with `prefix` (first characters) but not the full key.
 DELETE /v1/api-keys/:id
 ```
 
+### Inspect the calling key
+
+```
+GET /v1/api-keys/self
+```
+
+Any key can call this. Returns its `kind` (`admin`, `agent` or `platform`), `organizationId`, `agentId` and `scopes`.
+
+---
+
+## Organizations
+
+See [Organizations](/docs/organizations/) for a walkthrough.
+
+### The key's own organization
+
+```
+GET /v1/organization
+PATCH /v1/organization
+```
+
+`PATCH` sets `defaultDomain` and `fromEmail`, and needs an admin key.
+
+### Manage organizations
+
+These need the platform key.
+
+```
+POST /v1/organizations
+GET /v1/organizations
+GET /v1/organizations/:id
+PATCH /v1/organizations/:id
+DELETE /v1/organizations/:id?confirm=:id
+POST /v1/organizations/:id/api-keys
+DELETE /v1/organizations/:id/domains/:domain
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `string` | Required when creating |
+| `externalId` | `string` | Your own id for it, unique. Set when creating |
+| `metadata` | `object` | Custom key-value data |
+| `status` | `string` | `active` or `suspended`, with `PATCH` |
+
+Creating an organization returns its first admin key as `apiKey`, once.
+
 ---
 
 ## Unauthenticated Endpoints
@@ -833,7 +935,7 @@ These endpoints sit outside auth middleware:
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/health` | Health check - returns `{ "status": "ok" }` |
+| `GET` | `/health` | Health check  -  returns `{ "status": "ok" }` |
 | `POST` | `/v1/internal/ses/events` | SES delivery/bounce/complaint events via SNS |
 | `POST` | `/v1/internal/ses/inbound` | SES inbound email notifications via SNS |
 | `GET` | `/v1/t/:emailId` | Open tracking pixel (1x1 transparent GIF) |

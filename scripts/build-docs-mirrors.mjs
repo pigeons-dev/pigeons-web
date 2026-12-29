@@ -25,9 +25,11 @@ const sections = [
   { slug: "domains", title: "Domains & DNS" },
   { slug: "contacts", title: "Contacts" },
   { slug: "templates", title: "Templates" },
+  { slug: "agents", title: "Agents" },
   { slug: "inboxes", title: "Inboxes" },
   { slug: "campaigns", title: "Campaigns & Sequences" },
   { slug: "webhooks", title: "Webhooks" },
+  { slug: "organizations", title: "Organizations" },
   { slug: "open-tracking", title: "Open Tracking" },
 ];
 

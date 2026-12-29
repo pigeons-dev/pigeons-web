@@ -1,7 +1,4 @@
----
-title: TypeScript SDK
-description: Send emails, manage contacts, and build automations with the TypeScript SDK.
----
+# TypeScript SDK
 
 ## Install
 
@@ -301,6 +298,23 @@ console.log(enrollment.status) // "active"
 ```typescript
 const page = await pigeons.sequences.enrollments(sequence.id, { status: 'active' })
 ```
+
+---
+
+## Agents
+
+```typescript
+await pigeons.agents.create({ handle: 'atlas', email: 'atlas@yourdomain.com' })
+await pigeons.agents.messages.send('atlas', { to: 'user@example.com', subject: 'Hello', text: 'Hi' })
+const { data: messages } = await pigeons.agents.messages.list('atlas', { direction: 'inbound' })
+
+// a key that can only act as this agent
+const { key } = await pigeons.apiKeys.create({ name: 'atlas runtime', agent: 'atlas' })
+const asAtlas = new Pigeons({ baseUrl: 'https://pigeons.yourdomain.com', apiKey: key })
+await asAtlas.agents.messages.list('me')
+```
+
+More in [Agents](/docs/agents/).
 
 ---
 

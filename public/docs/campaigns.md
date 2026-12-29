@@ -1,7 +1,4 @@
----
-title: Campaigns & Sequences
-description: Send bulk campaigns to targeted audiences and build multi-step automated sequences.
----
+# Campaigns & Sequences
 
 ## Campaigns
 

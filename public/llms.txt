@@ -1,6 +1,6 @@
-# Pigeons - llms.txt
+# Pigeons — llms.txt
 
-> Open source email infrastructure for developers and AI agents.
+> Open-source email infrastructure for developers and AI agents.
 > https://pigeons.dev
 
 ## Documentation
@@ -15,14 +15,16 @@
 - [Domains & DNS](https://pigeons.dev/docs/domains/)
 - [Contacts](https://pigeons.dev/docs/contacts/)
 - [Templates](https://pigeons.dev/docs/templates/)
+- [Agents](https://pigeons.dev/docs/agents/)
 - [Inboxes](https://pigeons.dev/docs/inboxes/)
 - [Campaigns & Sequences](https://pigeons.dev/docs/campaigns/)
 - [Webhooks](https://pigeons.dev/docs/webhooks/)
+- [Organizations](https://pigeons.dev/docs/organizations/)
 - [Open Tracking](https://pigeons.dev/docs/open-tracking/)
 
 ## Full docs
 
-- [llms-full.txt](https://pigeons.dev/llms-full.txt) - all docs concatenated
+- [llms-full.txt](https://pigeons.dev/llms-full.txt) — all docs concatenated
 
 ## Source
 

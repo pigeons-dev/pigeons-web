@@ -1,7 +1,4 @@
----
-title: Templates
-description: Create reusable email templates with variables for campaigns and transactional sends.
----
+# Templates
 
 ## Create a Template
 

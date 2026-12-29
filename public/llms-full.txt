@@ -1,22 +1,37 @@
-# Pigeons - complete documentation
+# Pigeons — complete documentation
 
-> Open source email infrastructure for developers and AI agents.
+> Open-source email infrastructure for developers and AI agents.
 > https://pigeons.dev
 
 ============================================================
 Quick Start (quick-start)
 ============================================================
 
----
-title: Quick Start
-description: Get from zero to sending email in under 2 minutes.
----
+# Quick Start
 
-## Start the server
+Pigeons is open source email infrastructure you run on your own server. It handles transactional email, inbound webhooks, campaigns, contacts, and gives AI agents an inbox through an MCP server. Everything runs in a single Docker container backed by SQLite and AWS SES.
+
+Source code: [github.com/pigeons-dev/pigeons](https://github.com/pigeons-dev/pigeons)
+
+## Prerequisites
+
+- [Docker](https://docs.docker.com/get-docker/) installed and running
+- An AWS account with SES access
+- AWS credentials (access key ID and secret access key) with `ses:SendEmail` and `ses:SendRawEmail` permissions
+- A verified sending domain or email address in SES (see [Domains](/docs/domains/) for setup)
+
+If your SES account is still in sandbox mode, you can only send to verified addresses. You can test with SES simulator addresses like `success@simulator.amazonses.com`.
+
+## Run the server
+
+Pull and start the container:
 
 ```bash
 docker run -d \
+  --name pigeons \
   -p 3891:3891 \
+  -v pigeons-data:/data \
+  -e PIGEONS_DATABASE_URL=file:/data/pigeons.db \
   -e PIGEONS_AWS_ACCESS_KEY_ID=your-key \
   -e PIGEONS_AWS_SECRET_ACCESS_KEY=your-secret \
   -e PIGEONS_AWS_REGION=us-east-1 \
@@ -24,22 +39,32 @@ docker run -d \
   ghcr.io/pigeons-dev/pigeons
 ```
 
-On first boot, Pigeons prints your API key to stdout. Grab it from the logs:
+On first boot, Pigeons runs database migrations and generates an API key. Grab it from the logs:
 
 ```bash
-docker logs $(docker ps -q --filter ancestor=ghcr.io/pigeons-dev/pigeons) 2>&1 | grep "Your API key"
+docker logs pigeons 2>&1 | grep "Your API key"
 ```
 
-The key starts with `pgn_`. Save it somewhere safe - it won't be shown again.
+The key starts with `pgn_`. Save it somewhere safe - it is only printed once.
+
+Verify the server is running:
+
+```bash
+curl http://localhost:3891/health
+```
+
+You should see `{"status":"ok"}`.
 
 ## Send your first email
+
+Use curl to send a test email:
 
 ```bash
 curl -X POST http://localhost:3891/v1/emails \
   -H "Content-Type: application/json" \
   -H "x-api-key: pgn_your_key_here" \
   -d '{
-    "to": "recipient@example.com",
+    "to": "success@simulator.amazonses.com",
     "subject": "Hello from Pigeons",
     "html": "<h1>It works!</h1>"
   }'
@@ -52,12 +77,19 @@ Response:
   "id": "msg_abc123...",
   "status": "queued",
   "from": "noreply@yourdomain.com",
-  "to": ["recipient@example.com"],
+  "to": ["success@simulator.amazonses.com"],
   "subject": "Hello from Pigeons"
 }
 ```
 
-## Install the SDK
+The email is queued and sent through SES within seconds. Check the status:
+
+```bash
+curl http://localhost:3891/v1/emails/msg_abc123... \
+  -H "x-api-key: pgn_your_key_here"
+```
+
+## Install an SDK
 
 ### TypeScript
 
@@ -74,12 +106,13 @@ const pigeons = new Pigeons({
 })
 
 const email = await pigeons.emails.send({
-  to: 'recipient@example.com',
+  to: 'success@simulator.amazonses.com',
   subject: 'Hello from Pigeons',
   html: '<h1>It works!</h1>',
 })
 
-console.log(email.id) // msg_abc123...
+console.log(email.id)     // msg_abc123...
+console.log(email.status) // "queued"
 ```
 
 ### Python
@@ -97,30 +130,57 @@ pigeons = Pigeons(
 )
 
 email = pigeons.emails.send(
-    to="recipient@example.com",
+    to="success@simulator.amazonses.com",
     subject="Hello from Pigeons",
     html="<h1>It works!</h1>",
 )
 
-print(email.id)  # msg_abc123...
+print(email.id)     # msg_abc123...
+print(email.status) # "queued"
 ```
+
+### CLI
+
+```bash
+npx @pigeons/cli login --url http://localhost:3891 --api-key pgn_your_key_here
+npx @pigeons/cli send --to success@simulator.amazonses.com --subject "Hello" --html "<h1>It works!</h1>"
+```
+
+## Run from source
+
+If you want to develop locally or contribute:
+
+```bash
+git clone https://github.com/pigeons-dev/pigeons.git
+cd pigeons
+pnpm install
+pnpm build
+```
+
+Start the development server:
+
+```bash
+pnpm --filter @pigeons/core dev
+```
+
+This starts the server on `http://localhost:3891` with hot reload. You still need the AWS environment variables set in `packages/core/.env`.
 
 ## What's next
 
-- [Self-Hosting](/docs/self-hosting) - production deployment with Docker, environment variables, and HTTPS
-- [Domains](/docs/domains) - add and verify a sending domain
-- [API Reference](/docs/api-reference) - full endpoint documentation
-- [TypeScript SDK](/docs/typescript-sdk) - complete SDK guide
+Now that you have Pigeons running and can send email, here is the recommended path:
+
+1. [Self-Hosting](/docs/self-hosting/) - production deployment with Docker Compose, HTTPS, and persistent storage
+2. [Domains](/docs/domains/) - add and verify a sending domain for proper deliverability
+3. [Templates](/docs/templates/) - create reusable email templates with variables
+4. [TypeScript SDK](/docs/typescript-sdk/) or [Python SDK](/docs/python-sdk/) - full SDK reference
+5. [API Reference](/docs/api-reference/) - complete endpoint documentation
 
 
 ============================================================
 Self-Hosting (self-hosting)
 ============================================================
 
----
-title: Self-Hosting
-description: Deploy Pigeons with Docker, configure AWS SES, and harden for production.
----
+# Self-Hosting
 
 ## Docker
 
@@ -174,6 +234,7 @@ volumes:
 | `PIGEONS_AWS_REGION` | Yes | | AWS region (e.g. `us-east-1`) |
 | `PIGEONS_FROM_EMAIL` | Yes | | Default sender email address |
 | `PIGEONS_API_KEY` | No | auto-generated | Pre-set API key instead of auto-generating |
+| `PIGEONS_PLATFORM_KEY` | No | | Turns on several [organizations](/docs/organizations/). `pgn_plat_` and at least 32 characters |
 | `PIGEONS_WEBHOOK_SECRET` | No | | Default webhook signing secret |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
 | `PIGEONS_WORKER_POLL_INTERVAL` | No | `1000` | Job queue poll interval in milliseconds |
@@ -216,10 +277,10 @@ npx @pigeons/cli setup aws \
 
 If you prefer manual setup:
 
-1. **Create SES domain identity** - verify your domain in the SES console
-2. **Add DNS records** - DKIM CNAMEs, SPF TXT, DMARC TXT (see [Domains](/docs/domains))
-3. **Create configuration set** - named `pigeons-tracking` (or any name, set via `PIGEONS_CONFIGURATION_SET`)
-4. **Create SNS topic** for delivery events - subscribe it to `POST https://your-server/v1/internal/ses/events`
+1. **Create SES domain identity**  -  verify your domain in the SES console
+2. **Add DNS records**  -  DKIM CNAMEs, SPF TXT, DMARC TXT (see [Domains](/docs/domains))
+3. **Create configuration set**  -  named `pigeons-tracking` (or any name, set via `PIGEONS_CONFIGURATION_SET`)
+4. **Create SNS topic** for delivery events  -  subscribe it to `POST https://your-server/v1/internal/ses/events`
 5. **Add SNS event destination** to the configuration set, matching events: `SEND`, `DELIVERY`, `BOUNCE`, `COMPLAINT`
 6. **(Inbound only)** Create S3 bucket, SNS topic, and SES receipt rule (see [Inboxes](/docs/inboxes))
 
@@ -268,7 +329,7 @@ Always mount a volume for the database. Without it, data is lost when the contai
 
 ### Monitoring
 
-- `GET /health` returns `{ "status": "ok", "version": "0.1.0" }` - use this for health checks
+- `GET /health` returns `{ "status": "ok", "version": "0.1.0" }`  -  use this for health checks
 - Watch Docker logs for job queue errors and delivery failures
 - Set up a webhook for `email.bounced` and `email.complained` events to monitor deliverability
 
@@ -297,16 +358,13 @@ SNS will send a confirmation request to these endpoints. Pigeons handles confirm
 API Reference (api-reference)
 ============================================================
 
----
-title: API Reference
-description: Complete REST API documentation for every Pigeons endpoint.
----
+# API Reference
 
 ## Overview
 
 Base path: `/v1`
 
-All authenticated endpoints require the `x-api-key` header. API keys start with `pgn_`.
+All authenticated endpoints require the `x-api-key` header. API keys start with `pgn_`. Keys that act as one [agent](/docs/agents/) start with `pgn_agt_`, and the platform key that manages [organizations](/docs/organizations/) starts with `pgn_plat_`.
 
 ```bash
 curl http://localhost:3891/v1/emails \
@@ -357,8 +415,10 @@ All errors return a consistent JSON shape:
 |---|---|---|
 | 400 | `validation_error` | Invalid request body or parameters |
 | 401 | `authentication_error` | Missing or invalid API key |
-| 404 | `not_found` | Resource does not exist |
+| 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused` or `organization_suspended` |
+| 404 | `not_found` | Resource does not exist, or belongs to another organization |
 | 409 | `conflict` | Resource already exists (e.g. duplicate email) |
+| 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required` or `no_mailbox` |
 | 429 | `rate_limit_error` | Too many requests |
 | 500 | `internal_error` | Unexpected server error |
 
@@ -846,9 +906,9 @@ POST /v1/sequences
 
 **Step types:**
 
-- `email` - send an email using `templateId` and optional `subject`, `templateData`, `topicId`
-- `delay` - wait for a duration (e.g. `"1d"`, `"12h"`, `"30m"`) via `delayDuration`
-- `condition` - evaluate a condition before continuing
+- `email`  -  send an email using `templateId` and optional `subject`, `templateData`, `topicId`
+- `delay`  -  wait for a duration (e.g. `"1d"`, `"12h"`, `"30m"`) via `delayDuration`
+- `condition`  -  evaluate a condition before continuing
 
 ### List sequences
 
@@ -909,6 +969,62 @@ GET /v1/sequences/:id/enrollments
 ```
 
 **Query parameters:** `limit`, `cursor`, `status` (`active`, `completed`, `exited`, `failed`).
+
+---
+
+## Agents
+
+`:agent` is a handle, an `agt_...` id, or `me` with an agent key. See [Agents](/docs/agents/) for a walkthrough.
+
+### Create an agent
+
+```
+POST /v1/agents
+```
+
+**Request body:**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `handle` | `string` | Yes | 2 to 40 lowercase letters, digits and hyphens, starting with a letter |
+| `email` | `string \| null` | No | Mailbox address. Omit to use the organization's default domain, `null` for no mailbox |
+| `name` | `string` | No | Display name (defaults to the handle) |
+| `description` | `string` | No | What the agent does |
+| `labels` | `string[]` | No | Labels for grouping |
+| `metadata` | `object` | No | Custom key-value data |
+
+Answers `409` with the code `handle_taken` or `address_taken` when either is in use.
+
+### List agents
+
+```
+GET /v1/agents
+```
+
+**Query parameters:** `label`, `labels` (comma-separated, all must match), `status` (`active`, `paused`), `cursor`, `limit`
+
+### Get, update and delete an agent
+
+```
+GET /v1/agents/:agent
+PATCH /v1/agents/:agent
+DELETE /v1/agents/:agent
+```
+
+`PATCH` takes `handle`, `name`, `description`, `labels`, `metadata`, `status`, and `email` for an agent that has no mailbox yet.
+
+### Messages and threads
+
+```
+GET /v1/agents/:agent/messages
+GET /v1/agents/:agent/messages/:messageId
+POST /v1/agents/:agent/messages
+GET /v1/agents/:agent/threads
+GET /v1/agents/:agent/threads/:threadId
+PATCH /v1/agents/:agent/threads/:threadId
+```
+
+They take and return the same as the inbox endpoints below.
 
 ---
 
@@ -1105,8 +1221,9 @@ POST /v1/api-keys
 | `name` | `string` | Yes | Key name for identification |
 | `scopes` | `string[]` | No | Restrict to specific scopes (omit for full access) |
 | `expiresAt` | `string` | No | ISO 8601 expiration timestamp |
+| `agent` | `string` | No | Handle or ID of an agent. Makes a key that acts as that agent and takes no scopes |
 
-Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `stats`, or `*` for all.
+Available scopes: `emails`, `domains`, `api_keys`, `templates`, `contacts`, `agents`, `inboxes`, `webhooks`, `campaigns`, `sequences`, `topics`, `stats`, or `*` for all.
 
 **Response (201):** Includes the full API key in the `key` field. This is the only time the key is returned.
 
@@ -1124,6 +1241,52 @@ Returns all keys with `prefix` (first characters) but not the full key.
 DELETE /v1/api-keys/:id
 ```
 
+### Inspect the calling key
+
+```
+GET /v1/api-keys/self
+```
+
+Any key can call this. Returns its `kind` (`admin`, `agent` or `platform`), `organizationId`, `agentId` and `scopes`.
+
+---
+
+## Organizations
+
+See [Organizations](/docs/organizations/) for a walkthrough.
+
+### The key's own organization
+
+```
+GET /v1/organization
+PATCH /v1/organization
+```
+
+`PATCH` sets `defaultDomain` and `fromEmail`, and needs an admin key.
+
+### Manage organizations
+
+These need the platform key.
+
+```
+POST /v1/organizations
+GET /v1/organizations
+GET /v1/organizations/:id
+PATCH /v1/organizations/:id
+DELETE /v1/organizations/:id?confirm=:id
+POST /v1/organizations/:id/api-keys
+DELETE /v1/organizations/:id/domains/:domain
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `string` | Required when creating |
+| `externalId` | `string` | Your own id for it, unique. Set when creating |
+| `metadata` | `object` | Custom key-value data |
+| `status` | `string` | `active` or `suspended`, with `PATCH` |
+
+Creating an organization returns its first admin key as `apiKey`, once.
+
 ---
 
 ## Unauthenticated Endpoints
@@ -1132,7 +1295,7 @@ These endpoints sit outside auth middleware:
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/health` | Health check - returns `{ "status": "ok" }` |
+| `GET` | `/health` | Health check  -  returns `{ "status": "ok" }` |
 | `POST` | `/v1/internal/ses/events` | SES delivery/bounce/complaint events via SNS |
 | `POST` | `/v1/internal/ses/inbound` | SES inbound email notifications via SNS |
 | `GET` | `/v1/t/:emailId` | Open tracking pixel (1x1 transparent GIF) |
@@ -1142,10 +1305,7 @@ These endpoints sit outside auth middleware:
 TypeScript SDK (typescript-sdk)
 ============================================================
 
----
-title: TypeScript SDK
-description: Send emails, manage contacts, and build automations with the TypeScript SDK.
----
+# TypeScript SDK
 
 ## Install
 
@@ -1448,6 +1608,23 @@ const page = await pigeons.sequences.enrollments(sequence.id, { status: 'active'
 
 ---
 
+## Agents
+
+```typescript
+await pigeons.agents.create({ handle: 'atlas', email: 'atlas@yourdomain.com' })
+await pigeons.agents.messages.send('atlas', { to: 'user@example.com', subject: 'Hello', text: 'Hi' })
+const { data: messages } = await pigeons.agents.messages.list('atlas', { direction: 'inbound' })
+
+// a key that can only act as this agent
+const { key } = await pigeons.apiKeys.create({ name: 'atlas runtime', agent: 'atlas' })
+const asAtlas = new Pigeons({ baseUrl: 'https://pigeons.yourdomain.com', apiKey: key })
+await asAtlas.agents.messages.list('me')
+```
+
+More in [Agents](/docs/agents/).
+
+---
+
 ## Inboxes
 
 ### Create an inbox
@@ -1566,10 +1743,7 @@ Error classes:
 Python SDK (python-sdk)
 ============================================================
 
----
-title: Python SDK
-description: Send emails, manage contacts, and build automations with the Python SDK.
----
+# Python SDK
 
 ## Install
 
@@ -1864,6 +2038,23 @@ page = pigeons.sequences.enrollments(sequence.id, status="active")
 
 ---
 
+## Agents
+
+```python
+pigeons.agents.create({"handle": "atlas", "email": "atlas@yourdomain.com"})
+pigeons.agents.messages.send("atlas", {"to": "user@example.com", "subject": "Hello", "text": "Hi"})
+messages = pigeons.agents.messages.list("atlas", {"direction": "inbound"})["data"]
+
+# a key that can only act as this agent
+key = pigeons.api_keys.create({"name": "atlas runtime", "agent": "atlas"})["key"]
+as_atlas = Pigeons(base_url="https://pigeons.yourdomain.com", api_key=key)
+as_atlas.agents.messages.list("me")
+```
+
+More in [Agents](/docs/agents/).
+
+---
+
 ## Inboxes
 
 ### Create an inbox
@@ -1976,10 +2167,7 @@ Error classes:
 CLI (cli)
 ============================================================
 
----
-title: CLI
-description: Manage your Pigeons instance from the command line.
----
+# CLI
 
 ## Install
 
@@ -1996,9 +2184,9 @@ pigeons <command>
 
 The CLI resolves credentials in this order:
 
-1. **Flags** - `--url` and `--api-key` passed to the command
-2. **Environment variables** - `PIGEONS_URL` and `PIGEONS_API_KEY`
-3. **Config file** - `~/.config/pigeons/config.json`
+1. **Flags**  -  `--url` and `--api-key` passed to the command
+2. **Environment variables**  -  `PIGEONS_URL` and `PIGEONS_API_KEY`
+3. **Config file**  -  `~/.config/pigeons/config.json`
 
 ### Login
 
@@ -2106,6 +2294,39 @@ pigeons webhooks list            # list webhooks
 pigeons topics list              # list subscription topics
 ```
 
+### agent
+
+```bash
+pigeons agent create atlas --email atlas@yourdomain.com
+pigeons agent list --label support
+pigeons agent get atlas
+pigeons agent update atlas --status paused
+pigeons agent messages atlas
+pigeons agent send atlas --to customer@example.com --subject "Hello" --text "Hi"
+pigeons agent delete atlas
+```
+
+With an agent key, use `me` instead of the handle.
+
+### key
+
+```bash
+pigeons key create --name "atlas runtime" --agent atlas   # acts as one agent
+pigeons key create --name "reporting" --scopes stats:read,emails:read
+pigeons key list
+pigeons key revoke key_abc123...
+```
+
+### org
+
+For servers with several [organizations](/docs/organizations/). Needs `PIGEONS_PLATFORM_KEY`.
+
+```bash
+pigeons org create "Acme" --external-id acme-123
+pigeons org list
+pigeons org suspend org_abc123...
+```
+
 ### inboxes
 
 ```bash
@@ -2163,10 +2384,7 @@ Every command accepts:
 MCP Server (mcp)
 ============================================================
 
----
-title: MCP Server
-description: Give LLM agents the ability to send emails, manage inboxes, and run campaigns.
----
+# MCP Server
 
 ## Overview
 
@@ -2229,6 +2447,10 @@ Add to your project's `.claude/settings.json` or global settings:
 }
 ```
 
+## Give Each Agent Its Own Key
+
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees five tools: `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message` and `update_thread_status`.
+
 ## Available Tools
 
 ### Email tools
@@ -2239,7 +2461,20 @@ Add to your project's `.claude/settings.json` or global settings:
 | `get_email` | Get email details and delivery status by ID |
 | `list_emails` | List sent emails with optional status filtering |
 
+### Agent tools
+
+| Tool | Description |
+|---|---|
+| `create_agent` | Create an agent with its own mailbox |
+| `list_agents` | List agents, optionally by label or status |
+| `get_agent` | Get an agent by handle or ID |
+| `update_agent` | Rename, pause or resume an agent, or give it a mailbox |
+| `delete_agent` | Delete an agent and its keys |
+| `get_own_agent` | With an agent key: the agent you act as |
+
 ### Inbox tools
+
+These take an agent handle or an inbox ID.
 
 | Tool | Description |
 |---|---|
@@ -2312,7 +2547,7 @@ Once configured, you can ask your LLM agent:
 - "Send a welcome email to alice@example.com using the welcome-email template"
 - "Check the status of email msg_abc123"
 - "Show me all undelivered emails from today"
-- "Create an inbox for support@mycompany.com"
+- "Create an agent called support with the address support@mycompany.com"
 - "Read the latest messages in the support inbox"
 - "Reply to the customer in thread thr_xyz saying we'll look into it"
 - "Create a campaign called 'Product Launch' targeting contacts tagged with 'beta'"
@@ -2325,10 +2560,7 @@ Once configured, you can ask your LLM agent:
 Domains & DNS (domains)
 ============================================================
 
----
-title: Domains
-description: Add, verify, and configure sending domains.
----
+# Domains
 
 ## Add a Domain
 
@@ -2454,9 +2686,9 @@ New SES accounts start in **sandbox mode** per region. In sandbox:
 - Daily sending limit: 200 emails
 - Maximum send rate: 1 email per second
 - You can test with SES simulator addresses:
-  - `success@simulator.amazonses.com` - simulates successful delivery
-  - `bounce@simulator.amazonses.com` - simulates a hard bounce
-  - `complaint@simulator.amazonses.com` - simulates a complaint
+  - `success@simulator.amazonses.com`  -  simulates successful delivery
+  - `bounce@simulator.amazonses.com`  -  simulates a hard bounce
+  - `complaint@simulator.amazonses.com`  -  simulates a complaint
 
 To move out of sandbox, request production access in the AWS console for your region. AWS reviews the request (typically 24 hours) and evaluates your sending use case.
 
@@ -2474,8 +2706,8 @@ When adding a domain, you can specify capabilities:
 }
 ```
 
-- `sending: true` - domain can be used as a `from` address (default)
-- `receiving: true` - domain accepts inbound email through Pigeons inboxes (requires MX record and SES receipt rule)
+- `sending: true`  -  domain can be used as a `from` address (default)
+- `receiving: true`  -  domain accepts inbound email through Pigeons inboxes (requires MX record and SES receipt rule)
 
 ## Delete a Domain
 
@@ -2491,10 +2723,7 @@ This removes the domain from Pigeons and deletes the SES identity. DNS records s
 Contacts (contacts)
 ============================================================
 
----
-title: Contacts
-description: Manage contacts, tags, properties, and subscription preferences.
----
+# Contacts
 
 ## Create a Contact
 
@@ -2701,10 +2930,7 @@ Campaigns and sequences automatically exclude contacts where `unsubscribed`, `bo
 Templates (templates)
 ============================================================
 
----
-title: Templates
-description: Create reusable email templates with variables for campaigns and transactional sends.
----
+# Templates
 
 ## Create a Template
 
@@ -2901,13 +3127,139 @@ Deleting a template does not affect emails already sent using it.
 
 
 ============================================================
+Agents (agents)
+============================================================
+
+# Agents
+
+## Overview
+
+An agent is what you create for each program that has its own email: a support bot, a research assistant, a coding agent. It has a handle, a mailbox with a real address, and API keys that can only act as that agent.
+
+Agents need a Pigeons server of version 0.2.0 or later. Receiving mail needs the inbound setup described in [Inboxes](/docs/inboxes/).
+
+## Create an Agent
+
+```bash
+curl -X POST http://localhost:3891/v1/agents \
+  -H "x-api-key: pgn_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "handle": "atlas",
+    "email": "atlas@yourdomain.com",
+    "name": "Atlas",
+    "labels": ["support"]
+  }'
+```
+
+```typescript
+const atlas = await pigeons.agents.create({
+  handle: 'atlas',
+  email: 'atlas@yourdomain.com',
+  name: 'Atlas',
+  labels: ['support'],
+})
+```
+
+```bash
+pigeons agent create atlas --email atlas@yourdomain.com --name Atlas --labels support
+```
+
+**Response (201):**
+
+```json
+{
+  "id": "agt_abc123...",
+  "organizationId": "org_default",
+  "handle": "atlas",
+  "name": "Atlas",
+  "description": null,
+  "labels": ["support"],
+  "metadata": null,
+  "status": "active",
+  "email": { "address": "atlas@yourdomain.com", "inboxId": "inb_def456..." },
+  "createdAt": "2026-01-15T10:30:00.000Z",
+  "updatedAt": "2026-01-15T10:30:00.000Z"
+}
+```
+
+| Field | Description |
+|---|---|
+| `handle` | 2 to 40 lowercase letters, digits and hyphens, starting with a letter. Unique, and can be changed later |
+| `email` | The mailbox address. Leave it out to use `<handle>@<default domain>` when a default domain is set, or send `null` for no mailbox |
+| `name`, `description`, `labels`, `metadata` | Optional |
+
+Wherever an agent is named, use its handle or its `agt_...` id.
+
+## Give the Agent a Key
+
+Create a key for the program that runs the agent. It can only act as that agent:
+
+```bash
+pigeons key create --name "atlas runtime" --agent atlas
+```
+
+```typescript
+const { key } = await pigeons.apiKeys.create({ name: 'atlas runtime', agent: 'atlas' })
+```
+
+The key starts with `pgn_agt_` and is shown once. With it, `me` stands for the agent:
+
+```bash
+curl http://localhost:3891/v1/agents/me -H "x-api-key: pgn_agt_..."
+curl http://localhost:3891/v1/agents/me/messages -H "x-api-key: pgn_agt_..."
+```
+
+An agent key can read its agent, read and send its mail, and read and update its threads. It cannot change the agent, create keys or see other agents. Everything else answers `403`, and other agents answer `404`.
+
+## Send and Read Mail
+
+```typescript
+// a new conversation
+await pigeons.agents.messages.send('atlas', {
+  to: 'customer@example.com',
+  subject: 'Your order',
+  text: 'It ships today.',
+})
+
+// new mail, and a reply that stays in the thread
+const { data: messages } = await pigeons.agents.messages.list('atlas', { direction: 'inbound' })
+await pigeons.agents.messages.send('atlas', {
+  to: messages[0].from,
+  text: 'Thanks, it is on its way.',
+  inReplyTo: messages[0].id,
+})
+
+// whole conversations
+const { data: threads } = await pigeons.agents.threads.list('atlas', { status: 'open' })
+```
+
+These are the same messages and threads as in the agent's [inbox](/docs/inboxes/), so filters, threading and reply extraction work the same way. The `inbox.message.received` [webhook](/docs/webhooks/) carries the `agent_id`.
+
+## Pause and Delete
+
+```bash
+pigeons agent update atlas --status paused
+pigeons agent update atlas --status active
+pigeons agent delete atlas
+```
+
+A paused agent cannot send and its keys stop working. Its mail is still stored, so nothing is lost.
+
+Deleting an agent revokes its keys. Its mail is kept in an archived inbox, so its address cannot be used again.
+
+## Agents and Inboxes
+
+An inbox is the mailbox of an agent. Everything under `/v1/inboxes` keeps working, and creating an inbox creates its agent.
+
+When you upgrade from a version before 0.2.0, every inbox that is not archived gets an agent. The handle comes from the address: `support@yourdomain.com` becomes `support`, or `support-yourdomain-com` when `support` is taken.
+
+
+============================================================
 Inboxes (inboxes)
 ============================================================
 
----
-title: Inboxes
-description: Receive email into Pigeons with SES inbound, threading, and webhook delivery.
----
+# Inboxes
 
 ## Overview
 
@@ -3007,6 +3359,8 @@ MX  yourdomain.com  →  10 inbound-smtp.us-east-1.amazonaws.com
 
 ## Create an Inbox
 
+An inbox is the mailbox of an [agent](/docs/agents/). Creating an inbox also creates its agent. To name the agent and give it a key of its own, create the agent instead.
+
 ```bash
 curl -X POST http://localhost:3891/v1/inboxes \
   -H "x-api-key: pgn_..." \
@@ -3055,8 +3409,8 @@ Webhook payload:
 
 Pigeons automatically threads messages using email headers:
 
-1. **In-Reply-To** / **References** headers - standard email threading
-2. **Subject matching** - messages with the same subject and participants are grouped
+1. **In-Reply-To** / **References** headers  -  standard email threading
+2. **Subject matching**  -  messages with the same subject and participants are grouped
 
 Each thread tracks:
 
@@ -3139,7 +3493,7 @@ When an inbound email arrives for an address that doesn't match any inbox's `ema
 ## Pause and Resume
 
 ```bash
-# Pause - stops accepting new messages
+# Pause  -  stops accepting new messages
 curl -X POST http://localhost:3891/v1/inboxes/inb_abc123.../pause -H "x-api-key: pgn_..."
 
 # Resume
@@ -3172,10 +3526,7 @@ The `s3Key` can be used to download the attachment from the inbound S3 bucket.
 Campaigns & Sequences (campaigns)
 ============================================================
 
----
-title: Campaigns & Sequences
-description: Send bulk campaigns to targeted audiences and build multi-step automated sequences.
----
+# Campaigns & Sequences
 
 ## Campaigns
 
@@ -3481,10 +3832,7 @@ Per-step stats track `sent`, `delivered`, `opened`, `bounced`, and `complained` 
 Webhooks (webhooks)
 ============================================================
 
----
-title: Webhooks
-description: Subscribe to email events and inbound messages with HTTP webhooks.
----
+# Webhooks
 
 ## Overview
 
@@ -3527,7 +3875,7 @@ const webhook = await pigeons.webhooks.create({
   events: ['email.delivered', 'email.bounced', 'inbox.message.received'],
 })
 
-console.log(webhook.secret) // "whsec_..." - only returned on creation
+console.log(webhook.secret) // "whsec_..."  -  only returned on creation
 ```
 
 A signing secret is auto-generated if you don't provide one (minimum 16 characters). The secret is only returned in the create response. Store it securely.
@@ -3720,13 +4068,105 @@ Webhook URLs are validated before every delivery to prevent SSRF attacks. URLs p
 
 
 ============================================================
+Organizations (organizations)
+============================================================
+
+# Organizations
+
+## Overview
+
+A Pigeons server starts with one organization, called Default. If you run Pigeons for yourself, you never have to think about it.
+
+With several organizations, one server can serve several customers or teams. Each has its own agents, domains, contacts, templates, webhooks and API keys. None of them can see that the others exist: anything that belongs to another organization answers `404`.
+
+Organizations need a Pigeons server of version 0.2.0 or later.
+
+## Turn It On
+
+Set a platform key in the server's environment and restart it:
+
+```bash
+echo "PIGEONS_PLATFORM_KEY=pgn_plat_$(openssl rand -hex 32)" >> .env
+```
+
+The platform key creates and manages organizations. It cannot read anything inside them.
+
+| Key | Looks like | Can do |
+|---|---|---|
+| Platform | `pgn_plat_...` | Manage organizations, and nothing inside them |
+| Admin | `pgn_...` | Everything in one organization, or what its scopes allow |
+| Agent | `pgn_agt_...` | Act as one [agent](/docs/agents/) |
+
+## Create an Organization
+
+```bash
+curl -X POST http://localhost:3891/v1/organizations \
+  -H "x-api-key: pgn_plat_..." \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Acme", "externalId": "acme-123"}'
+```
+
+```typescript
+const platform = new Pigeons({ baseUrl, apiKey: process.env.PIGEONS_PLATFORM_KEY })
+const { id, apiKey } = await platform.organizations.create({ name: 'Acme', externalId: 'acme-123' })
+```
+
+`apiKey` is the organization's first admin key. It is shown once, so store it.
+
+`externalId` is your own id for the organization. Creating a second one with the same `externalId` answers `409`, and `GET /v1/organizations?external_id=acme-123` finds it again.
+
+## Domains
+
+All organizations send through your one AWS account, so a server with a platform key checks who may use which domain:
+
+- An organization can only create mailboxes on, and send from, domains it added with `POST /v1/domains`. A domain covers its subdomains.
+- A domain belongs to one organization. Nobody else can add it, a domain above it or a domain below it.
+- A domain that already exists in your SES account cannot be claimed.
+- The Default organization is yours. It can use any domain that no other organization has added.
+
+To take a domain away from an organization, use `DELETE /v1/organizations/:id/domains/:domain`.
+
+## Defaults for an Organization
+
+An admin key can set two defaults for its own organization:
+
+```bash
+curl -X PATCH http://localhost:3891/v1/organization \
+  -H "x-api-key: pgn_..." \
+  -H "Content-Type: application/json" \
+  -d '{"defaultDomain": "acme.example", "fromEmail": "hello@acme.example"}'
+```
+
+| Field | Description |
+|---|---|
+| `defaultDomain` | New agents created without an address get `<handle>@<defaultDomain>` |
+| `fromEmail` | Sender for email that does not name one. Sequences always use it, so an organization needs it to run them |
+
+`PIGEONS_FROM_EMAIL` is the sender of the Default organization only.
+
+## Suspend and Delete
+
+```bash
+export PIGEONS_PLATFORM_KEY=pgn_plat_...
+pigeons org suspend org_abc123...
+pigeons org resume org_abc123...
+pigeons org delete org_abc123... --confirm org_abc123...
+```
+
+While an organization is suspended its keys answer `403` and its queued email waits. Inbound mail is still stored.
+
+Deleting an organization removes everything it has in the database and its domains from SES. Raw inbound messages stay in your S3 bucket. This cannot be undone.
+
+## Rate Limits
+
+All keys of one organization share a limit of five times that of a single key, so creating more keys does not raise it.
+
+
+============================================================
 Open Tracking (open-tracking)
 ============================================================
 
----
-title: Open Tracking
-description: Track email opens with a transparent tracking pixel.
----
+# Open Tracking
 
 ## How It Works
 

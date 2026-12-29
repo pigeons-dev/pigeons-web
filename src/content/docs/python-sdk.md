@@ -293,6 +293,23 @@ page = pigeons.sequences.enrollments(sequence.id, status="active")
 
 ---
 
+## Agents
+
+```python
+pigeons.agents.create({"handle": "atlas", "email": "atlas@yourdomain.com"})
+pigeons.agents.messages.send("atlas", {"to": "user@example.com", "subject": "Hello", "text": "Hi"})
+messages = pigeons.agents.messages.list("atlas", {"direction": "inbound"})["data"]
+
+# a key that can only act as this agent
+key = pigeons.api_keys.create({"name": "atlas runtime", "agent": "atlas"})["key"]
+as_atlas = Pigeons(base_url="https://pigeons.yourdomain.com", api_key=key)
+as_atlas.agents.messages.list("me")
+```
+
+More in [Agents](/docs/agents/).
+
+---
+
 ## Inboxes
 
 ### Create an inbox
