@@ -20,6 +20,8 @@ This needs a Pigeons server of version 0.2.0 or later.
 
 The server clears out what is too old once a day, and once when it starts.
 
+What is deleted is gone from the tables and from the search index. The database file can still hold its bytes until SQLite uses the space again. To be rid of them for certain, stop the server and run `sqlite3 pigeons.db VACUUM`, which writes the file anew.
+
 ## Keep messages for a set time
 
 By default an organization keeps its messages for ever. Set a number of days and older ones are deleted: mail in every mailbox, sent email, Slack messages, tasks that are finished, and held messages that were decided. A conversation goes when its last message does. What still waits for a person is never deleted this way.

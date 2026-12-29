@@ -71,11 +71,13 @@ pigeons send --to customer@example.com --subject "Your invoice" --text "Attached
 | Filename | 1 to 255 characters, one plain name. No folders, no line breaks, no characters that turn the direction of text |
 | Not sent | Programs, scripts and shortcuts, such as `.exe`, `.bat`, `.js`, `.vbs`, `.lnk` and `.jar`. Mail servers refuse them anyway |
 
-A file that breaks a limit refuses the whole message with `400`, and the code says which: `too_many_attachments`, `attachments_too_large`, `attachment_type_refused` or `invalid_attachment`. Only a few large requests are read at the same time. One too many is answered with `429` and the code `too_many_uploads`, and can be sent again a few seconds later.
+A file that breaks a limit refuses the whole message with `400`, and the code says which: `too_many_attachments`, `attachments_too_large`, `attachment_type_refused` or `invalid_attachment`. A file that claims to be a message itself (`message/...` or `multipart/...`) is sent as a plain file.
+
+Only a few large requests are in the works at the same time: two for an organization, six on a server. One too many is answered with `429` and the code `too_many_uploads`, and can be sent again a few seconds later.
 
 ### Approval and checks
 
-A message with files goes through the same [policy](/docs/approvals/) as one without. When it is held, its files wait with it. The person who decides sees their names and sizes on the approval page, in Slack and in `pigeons approvals show`, and can open each one from the approval page or with `GET /v1/approvals/:id/attachments/:attachmentId`.
+A message with files goes through the same [policy](/docs/approvals/) as one without. When it is held, its files wait with it. The files of all messages of one agent that wait for approval may be 50 MB together, and so may those of one mailbox that are set for later. Over that the answer is `429` with the code `too_many_files_waiting`. The person who decides sees their names and sizes on the approval page, in Slack and in `pigeons approvals show`, and can open each one from the approval page or with `GET /v1/approvals/:id/attachments/:attachmentId`.
 
 Text files are read like the message: a file with an API key or a password in it holds the message with the reason `secret_found`. That covers `.txt`, `.csv`, `.json`, `.env`, `.yaml` and the like, up to 1 MB of each. Other kinds, such as PDF, Word documents and archives, are not opened. What is inside them is not checked.
 
@@ -118,7 +120,7 @@ The same call returns a file you sent, by its `att_...` id. `GET /v1/inboxes/:id
 
 - **Who may read it.** Whoever may read the message. An agent gets the files of its own mailbox only, and not those of mail that is [blocked or held](/docs/approvals/#mail-that-tries-to-steer-an-agent) until an operator releases it.
 - **Always a download.** A file is served as `application/octet-stream` with `Content-Disposition: attachment`, whatever the sender said it is, so a browser saves it and never shows it as a page of your server. What the sender said is in the `X-Attachment-Content-Type` header and in `contentType`.
-- **From the original.** A received file is taken out of the original message in your S3 bucket each time. If the original is gone, for example by a lifecycle rule, the answer is `404` and says so.
+- **From the original.** A received file is taken out of the original message in your S3 bucket each time. If the original is gone, for example by a lifecycle rule, the answer is `404` and says so. Originals are read one at a time for an organization. When many are asked for at once, some are answered with `429` and the code `busy`, and can be asked for again.
 
 ### A file from a stranger
 

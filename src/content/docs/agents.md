@@ -135,7 +135,7 @@ Taking works once. Of several copies of an agent that wait for the same mailbox,
 | `trust` | Only these [trust labels](/docs/approvals/#trust-labels), separated by commas, such as `allowed,known` |
 | `automatic=false` | Leave out out-of-office replies, bounces and mailing lists |
 
-Mail that is blocked, or [held for an operator](/docs/approvals/#mail-that-tries-to-steer-an-agent), does not arrive this way until it is released. A key has twenty waiting requests at a time; one more is answered at once.
+Mail that is blocked, or [held for an operator](/docs/approvals/#mail-that-tries-to-steer-an-agent), does not arrive this way until it is released, and is then new. A key has twenty waiting requests at a time, and all keys of an organization a hundred together; one more is answered at once. Only a request for new mail waits: a search or a plain list is answered at once.
 
 ```typescript
 for (;;) {
@@ -224,6 +224,7 @@ The message is checked twice. When it is accepted, so the agent hears at once wh
 - **Only what could go out now is accepted.** A message that would need a person's approval is refused with `422` and the code `approval_needed`, because nobody can be asked when its time comes. Send it now to have it approved, and schedule messages to people the agent may already write to.
 - **What became of it** is in `GET /v1/agents/me/scheduled/:id`: `scheduled`, `sent` with the `messageId`, `canceled`, `failed` with the reason in `error` (such as `recipient_suppressed`), or `held` with an `approvalId` when the rules changed while it waited.
 - **Take it back** with `DELETE /v1/agents/me/scheduled/:id`, until it goes.
+- **It goes out in the name of the key that set it.** If that key is revoked or runs out before the time, the message is not sent, and ends as `failed` with `key_revoked`. Giving up a key stops what was set with it.
 - A mailbox has a hundred messages waiting at most.
 
 ```bash
