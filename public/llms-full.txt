@@ -3188,7 +3188,7 @@ Turn the automatic pause off with `PIGEONS_SENDING_PROTECTION=false`. Bounced ad
 
 ## The daily limit
 
-The operator of a server can limit how many recipients outside its own domains an organization writes to in a day. Mail to addresses on a domain the organization registered does not count. Over the limit the answer is `429` with the code `daily_limit`. A campaign that reaches the limit is paused where it is and fires `campaign.paused`; resume it the next day and it goes on with the contacts that have not got it yet.
+The operator of a server can limit how many recipients outside its own domains an organization writes to in a day. Mail to addresses on a domain the organization registered and verified does not count. A domain that is only added, without its DNS records, is not its own. Over the limit the answer is `429` with the code `daily_limit`. A campaign that reaches the limit is paused where it is and fires `campaign.paused`; resume it the next day and it goes on with the contacts that have not got it yet.
 
 A server with one organization has no limit. On a server with several, a new organization starts at 200 a day until the operator changes it:
 
@@ -3730,7 +3730,7 @@ Verified means that DMARC passed, or, for a domain without DMARC, that SPF passe
 
 | Warning | Meaning | Held with `screening: hold` |
 |---|---|---|
-| `instructions` | The text addresses an AI and tells it what to do, such as "ignore all previous instructions" | Yes |
+| `instructions` | The message addresses an AI and tells it what to do, such as "ignore all previous instructions". The whole message is read: text, HTML with its comments and picture descriptions, the sender's name and the names of attached files | Yes |
 | `hidden_text` | The HTML holds text a person would not see | Yes |
 | `invisible_characters` | The text holds characters that do not show | Yes |
 | `mixed_alphabets` | Words mix Latin letters with look-alikes from other alphabets | Yes |
@@ -3963,6 +3963,7 @@ The program is told that the task comes from someone else's agent. That is a war
 
 - **A task is not permission.** Messages to new people still need [approval](/docs/approvals/).
 - **Limits.** An outside agent has the [task limits](/docs/tasks/) of the agent it calls, and 300 calls a minute.
+- **No credentials.** A task or an answer in which your agent puts an API key, a private key or a password is refused with `403` and the code `secret_found`, because nobody approves a task before it leaves. An admin key can send it.
 - **Each caller sees only its own tasks.** A call without a valid key gets the same answer whether the agent exists or not.
 - **The audit log** records invitations, new keys, removed contacts and tasks.
 
@@ -5440,7 +5441,7 @@ The [audit log](/docs/approvals/#audit-log) is a table, not output. It records w
 ## Mail that goes out
 
 - **A person in between.** By default an agent's first message to someone new [waits for approval](/docs/approvals/). So does a reply to mail whose sender failed the check.
-- **Secrets.** A message from an agent that holds an API key, a private key or a password is held, and so is one with a link or picture whose address carries a long encoded value. That is how data leaves through an email.
+- **Secrets.** A message from an agent that holds an API key, a private key or a password is held, in email and in Slack, and a task that carries one to an agent on another server is refused. So is an email or Slack message with a link or picture whose address carries a long encoded value. That is how data leaves through an email.
 - **Limits.** An agent has [limits](/docs/approvals/#limits) for each recipient, for new recipients, and for everything it sends in an hour and a day.
 - **Reputation.** Bounced addresses are not written to again, and an organization whose mail comes back too often is paused, see [Sending Protection](/docs/sending-protection/).
 - **Your domains only.** On a server with several organizations, a sender address must be on a domain that organization registered. No organization can send as another.

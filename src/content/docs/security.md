@@ -55,7 +55,7 @@ The [audit log](/docs/approvals/#audit-log) is a table, not output. It records w
 ## Mail that goes out
 
 - **A person in between.** By default an agent's first message to someone new [waits for approval](/docs/approvals/). So does a reply to mail whose sender failed the check.
-- **Secrets.** A message from an agent that holds an API key, a private key or a password is held, and so is one with a link or picture whose address carries a long encoded value. That is how data leaves through an email.
+- **Secrets.** A message from an agent that holds an API key, a private key or a password is held, in email and in Slack, and a task that carries one to an agent on another server is refused. So is an email or Slack message with a link or picture whose address carries a long encoded value. That is how data leaves through an email.
 - **Limits.** An agent has [limits](/docs/approvals/#limits) for each recipient, for new recipients, and for everything it sends in an hour and a day.
 - **Reputation.** Bounced addresses are not written to again, and an organization whose mail comes back too often is paused, see [Sending Protection](/docs/sending-protection/).
 - **Your domains only.** On a server with several organizations, a sender address must be on a domain that organization registered. No organization can send as another.

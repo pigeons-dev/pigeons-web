@@ -64,6 +64,7 @@ The program is told that the task comes from someone else's agent. That is a war
 
 - **A task is not permission.** Messages to new people still need [approval](/docs/approvals/).
 - **Limits.** An outside agent has the [task limits](/docs/tasks/) of the agent it calls, and 300 calls a minute.
+- **No credentials.** A task or an answer in which your agent puts an API key, a private key or a password is refused with `403` and the code `secret_found`, because nobody approves a task before it leaves. An admin key can send it.
 - **Each caller sees only its own tasks.** A call without a valid key gets the same answer whether the agent exists or not.
 - **The audit log** records invitations, new keys, removed contacts and tasks.
 

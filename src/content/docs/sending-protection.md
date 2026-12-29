@@ -98,7 +98,7 @@ Turn the automatic pause off with `PIGEONS_SENDING_PROTECTION=false`. Bounced ad
 
 ## The daily limit
 
-The operator of a server can limit how many recipients outside its own domains an organization writes to in a day. Mail to addresses on a domain the organization registered does not count. Over the limit the answer is `429` with the code `daily_limit`. A campaign that reaches the limit is paused where it is and fires `campaign.paused`; resume it the next day and it goes on with the contacts that have not got it yet.
+The operator of a server can limit how many recipients outside its own domains an organization writes to in a day. Mail to addresses on a domain the organization registered and verified does not count. A domain that is only added, without its DNS records, is not its own. Over the limit the answer is `429` with the code `daily_limit`. A campaign that reaches the limit is paused where it is and fires `campaign.paused`; resume it the next day and it goes on with the contacts that have not got it yet.
 
 A server with one organization has no limit. On a server with several, a new organization starts at 200 a day until the operator changes it:
 

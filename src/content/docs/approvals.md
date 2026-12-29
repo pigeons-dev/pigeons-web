@@ -159,7 +159,7 @@ Verified means that DMARC passed, or, for a domain without DMARC, that SPF passe
 
 | Warning | Meaning | Held with `screening: hold` |
 |---|---|---|
-| `instructions` | The text addresses an AI and tells it what to do, such as "ignore all previous instructions" | Yes |
+| `instructions` | The message addresses an AI and tells it what to do, such as "ignore all previous instructions". The whole message is read: text, HTML with its comments and picture descriptions, the sender's name and the names of attached files | Yes |
 | `hidden_text` | The HTML holds text a person would not see | Yes |
 | `invisible_characters` | The text holds characters that do not show | Yes |
 | `mixed_alphabets` | Words mix Latin letters with look-alikes from other alphabets | Yes |
