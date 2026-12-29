@@ -125,6 +125,39 @@ pigeons webhooks list            # list webhooks
 pigeons topics list              # list subscription topics
 ```
 
+### agent
+
+```bash
+pigeons agent create atlas --email atlas@yourdomain.com
+pigeons agent list --label support
+pigeons agent get atlas
+pigeons agent update atlas --status paused
+pigeons agent messages atlas
+pigeons agent send atlas --to customer@example.com --subject "Hello" --text "Hi"
+pigeons agent delete atlas
+```
+
+With an agent key, use `me` instead of the handle.
+
+### key
+
+```bash
+pigeons key create --name "atlas runtime" --agent atlas   # acts as one agent
+pigeons key create --name "reporting" --scopes stats:read,emails:read
+pigeons key list
+pigeons key revoke key_abc123...
+```
+
+### org
+
+For servers with several [organizations](/docs/organizations/). Needs `PIGEONS_PLATFORM_KEY`.
+
+```bash
+pigeons org create "Acme" --external-id acme-123
+pigeons org list
+pigeons org suspend org_abc123...
+```
+
 ### inboxes
 
 ```bash

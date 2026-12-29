@@ -39,6 +39,11 @@ export const docSections: DocSection[] = [
       "Send one-time campaigns and multi-step drip sequences.",
   },
   {
+    slug: "agents",
+    title: "Agents",
+    description: "Give each agent a handle, a mailbox and a key of its own.",
+  },
+  {
     slug: "inboxes",
     title: "Inboxes",
     description: "Receive inbound email via webhooks and threading.",
@@ -48,6 +53,11 @@ export const docSections: DocSection[] = [
     title: "Webhooks",
     description:
       "Subscribe to delivery, bounce, complaint, and inbound events.",
+  },
+  {
+    slug: "organizations",
+    title: "Organizations",
+    description: "Serve several customers or teams from one server.",
   },
   {
     slug: "open-tracking",

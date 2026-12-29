@@ -1,7 +1,4 @@
----
-title: Inboxes
-description: Receive email into Pigeons with SES inbound, threading, and webhook delivery.
----
+# Inboxes
 
 ## Overview
 
@@ -101,6 +98,8 @@ MX  yourdomain.com  →  10 inbound-smtp.us-east-1.amazonaws.com
 
 ## Create an Inbox
 
+An inbox is the mailbox of an [agent](/docs/agents/). Creating an inbox also creates its agent. To name the agent and give it a key of its own, create the agent instead.
+
 ```bash
 curl -X POST http://localhost:3891/v1/inboxes \
   -H "x-api-key: pgn_..." \
@@ -149,8 +148,8 @@ Webhook payload:
 
 Pigeons automatically threads messages using email headers:
 
-1. **In-Reply-To** / **References** headers - standard email threading
-2. **Subject matching** - messages with the same subject and participants are grouped
+1. **In-Reply-To** / **References** headers  -  standard email threading
+2. **Subject matching**  -  messages with the same subject and participants are grouped
 
 Each thread tracks:
 
@@ -233,7 +232,7 @@ When an inbound email arrives for an address that doesn't match any inbox's `ema
 ## Pause and Resume
 
 ```bash
-# Pause - stops accepting new messages
+# Pause  -  stops accepting new messages
 curl -X POST http://localhost:3891/v1/inboxes/inb_abc123.../pause -H "x-api-key: pgn_..."
 
 # Resume

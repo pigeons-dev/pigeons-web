@@ -61,6 +61,10 @@ Add to your project's `.claude/settings.json` or global settings:
 }
 ```
 
+## Give Each Agent Its Own Key
+
+Start the server with an [agent key](/docs/agents/) (`pgn_agt_...`) and it acts as that agent. The tools work on the agent's own mailbox without naming it, and everything else is hidden. The agent sees five tools: `get_own_agent`, `get_inbox_messages`, `get_thread`, `reply_to_message` and `update_thread_status`.
+
 ## Available Tools
 
 ### Email tools
@@ -71,7 +75,20 @@ Add to your project's `.claude/settings.json` or global settings:
 | `get_email` | Get email details and delivery status by ID |
 | `list_emails` | List sent emails with optional status filtering |
 
+### Agent tools
+
+| Tool | Description |
+|---|---|
+| `create_agent` | Create an agent with its own mailbox |
+| `list_agents` | List agents, optionally by label or status |
+| `get_agent` | Get an agent by handle or ID |
+| `update_agent` | Rename, pause or resume an agent, or give it a mailbox |
+| `delete_agent` | Delete an agent and its keys |
+| `get_own_agent` | With an agent key: the agent you act as |
+
 ### Inbox tools
+
+These take an agent handle or an inbox ID.
 
 | Tool | Description |
 |---|---|
@@ -144,7 +161,7 @@ Once configured, you can ask your LLM agent:
 - "Send a welcome email to alice@example.com using the welcome-email template"
 - "Check the status of email msg_abc123"
 - "Show me all undelivered emails from today"
-- "Create an inbox for support@mycompany.com"
+- "Create an agent called support with the address support@mycompany.com"
 - "Read the latest messages in the support inbox"
 - "Reply to the customer in thread thr_xyz saying we'll look into it"
 - "Create a campaign called 'Product Launch' targeting contacts tagged with 'beta'"

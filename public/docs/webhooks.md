@@ -1,7 +1,4 @@
----
-title: Webhooks
-description: Subscribe to email events and inbound messages with HTTP webhooks.
----
+# Webhooks
 
 ## Overview
 
@@ -44,7 +41,7 @@ const webhook = await pigeons.webhooks.create({
   events: ['email.delivered', 'email.bounced', 'inbox.message.received'],
 })
 
-console.log(webhook.secret) // "whsec_..." - only returned on creation
+console.log(webhook.secret) // "whsec_..."  -  only returned on creation
 ```
 
 A signing secret is auto-generated if you don't provide one (minimum 16 characters). The secret is only returned in the create response. Store it securely.

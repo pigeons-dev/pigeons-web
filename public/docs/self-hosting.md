@@ -1,7 +1,4 @@
----
-title: Self-Hosting
-description: Deploy Pigeons with Docker, configure AWS SES, and harden for production.
----
+# Self-Hosting
 
 ## Docker
 
@@ -55,6 +52,7 @@ volumes:
 | `PIGEONS_AWS_REGION` | Yes | | AWS region (e.g. `us-east-1`) |
 | `PIGEONS_FROM_EMAIL` | Yes | | Default sender email address |
 | `PIGEONS_API_KEY` | No | auto-generated | Pre-set API key instead of auto-generating |
+| `PIGEONS_PLATFORM_KEY` | No | | Turns on several [organizations](/docs/organizations/). `pgn_plat_` and at least 32 characters |
 | `PIGEONS_WEBHOOK_SECRET` | No | | Default webhook signing secret |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
 | `PIGEONS_WORKER_POLL_INTERVAL` | No | `1000` | Job queue poll interval in milliseconds |
@@ -97,10 +95,10 @@ npx @pigeons/cli setup aws \
 
 If you prefer manual setup:
 
-1. **Create SES domain identity** - verify your domain in the SES console
-2. **Add DNS records** - DKIM CNAMEs, SPF TXT, DMARC TXT (see [Domains](/docs/domains))
-3. **Create configuration set** - named `pigeons-tracking` (or any name, set via `PIGEONS_CONFIGURATION_SET`)
-4. **Create SNS topic** for delivery events - subscribe it to `POST https://your-server/v1/internal/ses/events`
+1. **Create SES domain identity**  -  verify your domain in the SES console
+2. **Add DNS records**  -  DKIM CNAMEs, SPF TXT, DMARC TXT (see [Domains](/docs/domains))
+3. **Create configuration set**  -  named `pigeons-tracking` (or any name, set via `PIGEONS_CONFIGURATION_SET`)
+4. **Create SNS topic** for delivery events  -  subscribe it to `POST https://your-server/v1/internal/ses/events`
 5. **Add SNS event destination** to the configuration set, matching events: `SEND`, `DELIVERY`, `BOUNCE`, `COMPLAINT`
 6. **(Inbound only)** Create S3 bucket, SNS topic, and SES receipt rule (see [Inboxes](/docs/inboxes))
 
@@ -149,7 +147,7 @@ Always mount a volume for the database. Without it, data is lost when the contai
 
 ### Monitoring
 
-- `GET /health` returns `{ "status": "ok", "version": "0.1.0" }` - use this for health checks
+- `GET /health` returns `{ "status": "ok", "version": "0.1.0" }`  -  use this for health checks
 - Watch Docker logs for job queue errors and delivery failures
 - Set up a webhook for `email.bounced` and `email.complained` events to monitor deliverability
 

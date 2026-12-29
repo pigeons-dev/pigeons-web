@@ -1,7 +1,4 @@
----
-title: Contacts
-description: Manage contacts, tags, properties, and subscription preferences.
----
+# Contacts
 
 ## Create a Contact
 

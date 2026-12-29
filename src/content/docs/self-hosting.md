@@ -52,6 +52,7 @@ volumes:
 | `PIGEONS_AWS_REGION` | Yes | | AWS region (e.g. `us-east-1`) |
 | `PIGEONS_FROM_EMAIL` | Yes | | Default sender email address |
 | `PIGEONS_API_KEY` | No | auto-generated | Pre-set API key instead of auto-generating |
+| `PIGEONS_PLATFORM_KEY` | No | | Turns on several [organizations](/docs/organizations/). `pgn_plat_` and at least 32 characters |
 | `PIGEONS_WEBHOOK_SECRET` | No | | Default webhook signing secret |
 | `PIGEONS_CONFIGURATION_SET` | No | | SES configuration set name for event tracking |
 | `PIGEONS_WORKER_POLL_INTERVAL` | No | `1000` | Job queue poll interval in milliseconds |

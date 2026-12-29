@@ -1,7 +1,4 @@
----
-title: Domains
-description: Add, verify, and configure sending domains.
----
+# Domains
 
 ## Add a Domain
 
@@ -127,9 +124,9 @@ New SES accounts start in **sandbox mode** per region. In sandbox:
 - Daily sending limit: 200 emails
 - Maximum send rate: 1 email per second
 - You can test with SES simulator addresses:
-  - `success@simulator.amazonses.com` - simulates successful delivery
-  - `bounce@simulator.amazonses.com` - simulates a hard bounce
-  - `complaint@simulator.amazonses.com` - simulates a complaint
+  - `success@simulator.amazonses.com`  -  simulates successful delivery
+  - `bounce@simulator.amazonses.com`  -  simulates a hard bounce
+  - `complaint@simulator.amazonses.com`  -  simulates a complaint
 
 To move out of sandbox, request production access in the AWS console for your region. AWS reviews the request (typically 24 hours) and evaluates your sending use case.
 
@@ -147,8 +144,8 @@ When adding a domain, you can specify capabilities:
 }
 ```
 
-- `sending: true` - domain can be used as a `from` address (default)
-- `receiving: true` - domain accepts inbound email through Pigeons inboxes (requires MX record and SES receipt rule)
+- `sending: true`  -  domain can be used as a `from` address (default)
+- `receiving: true`  -  domain accepts inbound email through Pigeons inboxes (requires MX record and SES receipt rule)
 
 ## Delete a Domain
 

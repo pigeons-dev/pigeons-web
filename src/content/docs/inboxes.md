@@ -98,6 +98,8 @@ MX  yourdomain.com  →  10 inbound-smtp.us-east-1.amazonaws.com
 
 ## Create an Inbox
 
+An inbox is the mailbox of an [agent](/docs/agents/). Creating an inbox also creates its agent. To name the agent and give it a key of its own, create the agent instead.
+
 ```bash
 curl -X POST http://localhost:3891/v1/inboxes \
   -H "x-api-key: pgn_..." \
