@@ -27,7 +27,7 @@ Pass `?cursor=<next_cursor>&limit=25` to get the next page. Maximum limit is 100
 
 ### Idempotency
 
-Mutating endpoints accept an `Idempotency-Key` header. If the same key is sent again within 24 hours, the original response is returned without re-executing the request.
+Mutating endpoints accept an `Idempotency-Key` header. If the same key is sent again within 24 hours, the original response is returned without re-executing the request. While the first request is still being carried out, a second one with the same key gets `409` with the code `request_in_progress`. An answer of `429` or `5xx` is not kept, so the same key can be tried again.
 
 ```bash
 curl -X POST http://localhost:3891/v1/emails \

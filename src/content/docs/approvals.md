@@ -2,7 +2,7 @@
 
 ## Overview
 
-An agent with its own key can answer anyone who wrote to it, unless that mail failed its sender check. Its first message to someone new waits until a person approves it. Contact rules, limits and trust labels decide the rest, and the audit log records it.
+An agent with its own key can answer anyone who wrote to it, as long as the sender of that mail was confirmed. Its first message to someone new waits until a person approves it, and so does an answer to mail whose sender nobody could confirm, because anyone can write an address in From. Contact rules, limits and trust labels decide the rest, and the audit log records it.
 
 This needs a Pigeons server of version 0.2.0 or later. It applies to [agent keys](/docs/agents/). An admin key acts for you, so only block rules hold it back.
 
@@ -36,7 +36,9 @@ if (isHeld(result)) {
 }
 ```
 
-`approved` means the message was sent, and `messageId` names it. `decisionReason` says why it was rejected.
+`approved` means the message was sent, and `messageId` names it. `decisionReason` says why it was rejected. `decidedBy` names who decided, such as `person:you@example.com`. An agent key only sees `person`, `key` or `slack` there.
+
+A message goes to at most 50 addresses, and its subject is one line.
 
 People that a stranger copied in count as new too, so nobody can use your agent to reach them.
 
@@ -133,7 +135,7 @@ Every inbound message says how far to trust it:
 | `stranger` | Verified, and new |
 | `unverified` | The sender could not be confirmed. The address may be forged |
 
-Verified means that DMARC passed, and that the message names exactly one sender. `warnings` lists what looked odd, and never blocks a message:
+Verified means that DMARC passed, or, for a domain without DMARC, that SPF passed for exactly the domain in From. The From line must also name one address and nothing else that looks like one. `warnings` lists what looked odd, and never blocks a message:
 
 | Warning | Meaning |
 |---|---|
@@ -141,6 +143,7 @@ Verified means that DMARC passed, and that the message names exactly one sender.
 | `hidden_text` | The HTML holds text a person would not see |
 | `invisible_characters` | The text holds characters that do not show |
 | `reply_to_differs` | Replies would go to another domain than the sender's |
+| `truncated` | The message was longer than 1 MB of text or HTML, and only the start is kept |
 
 `automatic` is `true` for out-of-office replies, bounces and mailing lists. An agent should not answer those.
 

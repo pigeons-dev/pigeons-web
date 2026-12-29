@@ -243,6 +243,7 @@ volumes:
 | `PIGEONS_INBOUND_S3_BUCKET` | No | | S3 bucket for inbound email storage |
 | `PIGEONS_INBOUND_S3_KEY_PREFIX` | No | | S3 key prefix for inbound emails (e.g. `inbound/`) |
 | `PIGEONS_OPEN_TRACKING` | No | `false` | Enable open tracking globally |
+| `PIGEONS_TRUST_PROXY` | No | | The number of proxies in front of the server, usually `1`. Set it behind a reverse proxy or a tunnel, so limits count each caller and not the proxy |
 | `PIGEONS_BASE_URL` | No | | Public https URL of this server, used in unsubscribe, approval and open-tracking links, and for calls from Slack and [other servers](/docs/a2a/) |
 | `PIGEONS_SNS_TOPIC_ARNS` | No | Topics in your AWS account | Comma-separated SNS topic ARNs the server accepts events and inbound mail from |
 
@@ -321,6 +322,8 @@ server {
 
 Set `PIGEONS_BASE_URL=https://pigeons.yourdomain.com` so open tracking pixels and links resolve correctly.
 
+Also set `PIGEONS_TRUST_PROXY=1`. The pages that take no API key, such as approval and unsubscribe links, are limited by the address of the caller. Behind a proxy every caller has the proxy's address, so without this setting one person who opens such a page too often would lock everyone else out. Leave it unset when nothing stands in front of the server: the header that names the caller could then be written by anyone.
+
 ### Persistent storage
 
 Always mount a volume for the database. Without it, data is lost when the container restarts:
@@ -390,7 +393,7 @@ Pass `?cursor=<next_cursor>&limit=25` to get the next page. Maximum limit is 100
 
 ### Idempotency
 
-Mutating endpoints accept an `Idempotency-Key` header. If the same key is sent again within 24 hours, the original response is returned without re-executing the request.
+Mutating endpoints accept an `Idempotency-Key` header. If the same key is sent again within 24 hours, the original response is returned without re-executing the request. While the first request is still being carried out, a second one with the same key gets `409` with the code `request_in_progress`. An answer of `429` or `5xx` is not kept, so the same key can be tried again.
 
 ```bash
 curl -X POST http://localhost:3891/v1/emails \
@@ -3133,6 +3136,12 @@ Produces:
 <p>Your account is ready. Your plan: Pro.</p>
 ```
 
+## Limits
+
+A template is rendered away from the part of the server that answers requests, and stopped after 3 seconds or 384 MB of memory. The request then fails with `template_error`. This matters when the data comes from your users: a very long text in a `Markdown` or `CodeBlock` component takes long to render, so limit the length of what you pass in. The HTML and text of one email can be 5 MB together.
+
+In an HTML template, `{{name}}` is filled in once. A value that itself holds `{{other}}` is not filled in again.
+
 ## Sample Data
 
 The `sampleData` field stores default variable values for previewing the template without passing data:
@@ -3413,7 +3422,7 @@ Approvals & Contact Rules (approvals)
 
 ## Overview
 
-An agent with its own key can answer anyone who wrote to it, unless that mail failed its sender check. Its first message to someone new waits until a person approves it. Contact rules, limits and trust labels decide the rest, and the audit log records it.
+An agent with its own key can answer anyone who wrote to it, as long as the sender of that mail was confirmed. Its first message to someone new waits until a person approves it, and so does an answer to mail whose sender nobody could confirm, because anyone can write an address in From. Contact rules, limits and trust labels decide the rest, and the audit log records it.
 
 This needs a Pigeons server of version 0.2.0 or later. It applies to [agent keys](/docs/agents/). An admin key acts for you, so only block rules hold it back.
 
@@ -3447,7 +3456,9 @@ if (isHeld(result)) {
 }
 ```
 
-`approved` means the message was sent, and `messageId` names it. `decisionReason` says why it was rejected.
+`approved` means the message was sent, and `messageId` names it. `decisionReason` says why it was rejected. `decidedBy` names who decided, such as `person:you@example.com`. An agent key only sees `person`, `key` or `slack` there.
+
+A message goes to at most 50 addresses, and its subject is one line.
 
 People that a stranger copied in count as new too, so nobody can use your agent to reach them.
 
@@ -3544,7 +3555,7 @@ Every inbound message says how far to trust it:
 | `stranger` | Verified, and new |
 | `unverified` | The sender could not be confirmed. The address may be forged |
 
-Verified means that DMARC passed, and that the message names exactly one sender. `warnings` lists what looked odd, and never blocks a message:
+Verified means that DMARC passed, or, for a domain without DMARC, that SPF passed for exactly the domain in From. The From line must also name one address and nothing else that looks like one. `warnings` lists what looked odd, and never blocks a message:
 
 | Warning | Meaning |
 |---|---|
@@ -3552,6 +3563,7 @@ Verified means that DMARC passed, and that the message names exactly one sender.
 | `hidden_text` | The HTML holds text a person would not see |
 | `invisible_characters` | The text holds characters that do not show |
 | `reply_to_differs` | Replies would go to another domain than the sender's |
+| `truncated` | The message was longer than 1 MB of text or HTML, and only the start is kept |
 
 `automatic` is `true` for out-of-office replies, bounces and mailing lists. An agent should not answer those.
 

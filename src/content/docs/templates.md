@@ -63,6 +63,12 @@ Produces:
 <p>Your account is ready. Your plan: Pro.</p>
 ```
 
+## Limits
+
+A template is rendered away from the part of the server that answers requests, and stopped after 3 seconds or 384 MB of memory. The request then fails with `template_error`. This matters when the data comes from your users: a very long text in a `Markdown` or `CodeBlock` component takes long to render, so limit the length of what you pass in. The HTML and text of one email can be 5 MB together.
+
+In an HTML template, `{{name}}` is filled in once. A value that itself holds `{{other}}` is not filled in again.
+
 ## Sample Data
 
 The `sampleData` field stores default variable values for previewing the template without passing data:

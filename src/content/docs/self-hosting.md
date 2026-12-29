@@ -61,6 +61,7 @@ volumes:
 | `PIGEONS_INBOUND_S3_BUCKET` | No | | S3 bucket for inbound email storage |
 | `PIGEONS_INBOUND_S3_KEY_PREFIX` | No | | S3 key prefix for inbound emails (e.g. `inbound/`) |
 | `PIGEONS_OPEN_TRACKING` | No | `false` | Enable open tracking globally |
+| `PIGEONS_TRUST_PROXY` | No | | The number of proxies in front of the server, usually `1`. Set it behind a reverse proxy or a tunnel, so limits count each caller and not the proxy |
 | `PIGEONS_BASE_URL` | No | | Public https URL of this server, used in unsubscribe, approval and open-tracking links, and for calls from Slack and [other servers](/docs/a2a/) |
 | `PIGEONS_SNS_TOPIC_ARNS` | No | Topics in your AWS account | Comma-separated SNS topic ARNs the server accepts events and inbound mail from |
 
@@ -138,6 +139,8 @@ server {
 ```
 
 Set `PIGEONS_BASE_URL=https://pigeons.yourdomain.com` so open tracking pixels and links resolve correctly.
+
+Also set `PIGEONS_TRUST_PROXY=1`. The pages that take no API key, such as approval and unsubscribe links, are limited by the address of the caller. Behind a proxy every caller has the proxy's address, so without this setting one person who opens such a page too often would lock everyone else out. Leave it unset when nothing stands in front of the server: the header that names the caller could then be written by anyone.
 
 ### Persistent storage
 
