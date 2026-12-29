@@ -58,8 +58,8 @@ All errors return a consistent JSON shape:
 | 403 | `permission_error` | The key is not allowed to do this. `code` says why, such as `admin_key_required`, `agent_paused`, `recipient_blocked`, `recipient_not_allowed` or `organization_suspended` |
 | 404 | `not_found` | Resource does not exist, or belongs to another organization |
 | 409 | `conflict` | Resource already exists, or the action was already done. `code` can be `duplicate_message`, `approval_closed`, `task_taken` or `task_closed` |
-| 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required`, `no_mailbox`, `slack_not_connected` or `slack_refused` |
-| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit`, `turn_limit`, `task_message_limit`, `agent_task_limit` or `task_limit`. After 30 requests with a wrong key in a minute from one address the code is `too_many_failed_attempts`; keys that worked in the last day are not affected |
+| 422 | `validation_error` | The request is valid but cannot be done now. `code` says why, such as `domain_not_registered`, `sender_required`, `no_mailbox`, `slack_not_connected` or `slack_refused`. `ses_refused` means Amazon SES looked at a message and will not take it, and the text is its reason |
+| 429 | `rate_limit_error` | Too many requests, or an agent reached a limit: `recipient_limit`, `new_recipient_limit`, `turn_limit`, `task_message_limit`, `agent_task_limit` or `task_limit`. After 30 requests with a wrong key in a minute from one address the code is `too_many_failed_attempts`; keys that worked in the last day are not affected. `ses_busy` means Amazon SES asks for fewer messages at the moment |
 | 500 | `internal_error` | Unexpected server error |
 
 ---
@@ -163,7 +163,9 @@ Only emails with status `queued` can be cancelled. Sets status to `failed`.
 POST /v1/emails/batch
 ```
 
-Send up to 100 emails in a single request. Request body is an array of send email objects.
+Send up to 100 emails in a single request. Request body is an array of send email objects, each with its own `scheduledAt` if it has one.
+
+A batch is queued whole or not at all. When one email in it is refused, none of them goes out, so the corrected batch can be sent again.
 
 **Response (201):** Array of email objects, one per item.
 
@@ -548,7 +550,7 @@ POST /v1/sequences
 **Step types:**
 
 - `email`  -  send an email using `templateId` and optional `subject`, `templateData`, `topicId`
-- `delay`  -  wait for a duration (e.g. `"1d"`, `"12h"`, `"30m"`) via `delayDuration`
+- `delay`  -  wait for a duration via `delayDuration`: a whole number and `s`, `m`, `h` or `d`, such as `"30m"`, `"12h"` or `"1d"`. Anything else is refused
 - `condition`  -  evaluate a condition before continuing
 
 ### List sequences

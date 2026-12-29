@@ -84,7 +84,7 @@ Or:
 pigeons domains verify dom_abc123...
 ```
 
-Pigeons queries SES for the identity's current verification state and updates the stored status. DNS propagation typically takes 5-10 minutes, but can take up to 72 hours.
+Pigeons asks SES whether it has found your DKIM records in DNS, and updates the stored status. The domain is `verified` once it has. DNS propagation typically takes 5-10 minutes, but can take up to 72 hours.
 
 The domain object tracks three verification fields:
 

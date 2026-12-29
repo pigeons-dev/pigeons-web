@@ -92,13 +92,20 @@ When you add a domain, Pigeons registers it with SES and returns the DNS records
 ```bash
 pigeons contacts list            # list contacts
 pigeons contacts list --tag vip  # filter by tag
+pigeons contacts import people.csv
 ```
+
+The file needs a first line with the names of its columns, one of them `email`. `first_name`, `last_name` and `tags` go where they belong, and every other column becomes a property of the contact. People who are already there are skipped.
 
 ### templates
 
 ```bash
 pigeons templates list           # list all templates
+pigeons templates push emails/   # create or update a template from each .tsx and .jsx file
+pigeons templates pull emails/   # write every template to a file
 ```
+
+The name of a file is the slug of its template. `push` changes the body of a template that is already there, and its name and subject only with `--name` and `--subject`. A file has to define a function called `Template`, see [React Email templates](/docs/templates/#react-email).
 
 ### campaigns
 
@@ -280,6 +287,7 @@ pigeons org suspend org_abc123...
 
 ```bash
 pigeons inboxes list             # list inboxes
+pigeons inboxes create --name Support --email support@yourdomain.com
 ```
 
 ### setup aws
@@ -298,6 +306,7 @@ The wizard interactively collects your AWS credentials, region, and domain, then
 - S3 bucket for inbound emails (unless `--skip-inbound`)
 - SNS topic for inbound notifications
 - SES receipt rule set and rule
+- IAM user for the server that can only send mail and read what arrived (unless `--no-iam-user`)
 
 At the end it prints:
 - DNS records to add (DKIM CNAMEs, SPF, MX, DMARC)
@@ -314,6 +323,8 @@ pigeons setup aws \
   --secret-access-key ... \
   --skip-inbound
 ```
+
+The bucket is used only when it belongs to your AWS account. When somebody else already has the name, one with your account number in it is made. For a second domain in the same account, bounces and complaints keep going to the topic of the first one, and the wizard names that topic.
 
 SES inbound email is only available in `us-east-1`, `us-west-2`, and `eu-west-1`. If you choose another region, inbound setup is automatically skipped.
 

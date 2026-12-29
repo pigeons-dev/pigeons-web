@@ -215,7 +215,7 @@ curl -X POST http://localhost:3891/v1/sequences \
 | Type | Fields | Description |
 |---|---|---|
 | `email` | `templateId`, `subject`, `templateData`, `topicId` | Sends an email using a template |
-| `delay` | `delayDuration` | Waits before proceeding. Format: `30m`, `12h`, `1d`, `7d` |
+| `delay` | `delayDuration` | Waits before proceeding. A whole number and `s`, `m`, `h` or `d`, such as `30m`, `12h` or `7d` |
 | `condition` | `condition` | Evaluates a condition before continuing |
 
 ### Sequence lifecycle

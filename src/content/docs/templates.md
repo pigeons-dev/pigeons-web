@@ -63,6 +63,24 @@ Produces:
 <p>Your account is ready. Your plan: Pro.</p>
 ```
 
+## React Email
+
+A body can also be a [React Email](https://react.email) template. It has to define a function called `Template`, which gets the data:
+
+```tsx
+import { Html, Text } from '@react-email/components'
+
+function Template({ name }) {
+  return (
+    <Html>
+      <Text>Hi {name}, thanks for signing up.</Text>
+    </Html>
+  )
+}
+```
+
+Keep such templates as files and send them to the server with `pigeons templates push`.
+
 ## Limits
 
 A template is rendered away from the part of the server that answers requests, and stopped after 3 seconds or 384 MB of memory. The request then fails with `template_error`. This matters when the data comes from your users: a very long text in a `Markdown` or `CodeBlock` component takes long to render, so limit the length of what you pass in. The HTML and text of one email can be 5 MB together.
