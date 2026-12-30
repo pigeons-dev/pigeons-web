@@ -40,7 +40,7 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `contact.unsubscribed` | A contact unsubscribes |
 | `campaign.sent` | A campaign starts sending |
 | `campaign.completed` | A campaign finishes sending to all recipients |
-| `campaign.paused` | A campaign stopped because the organization is paused or its day is full |
+| `campaign.paused` | A campaign stopped because the organization is paused, its day is full, or its template is gone. `reason` says which |
 | `suppression.created` | An address was added to the [suppression list](/docs/sending-protection/) |
 | `sending.warning` | Too much of the organization's mail bounced or was reported as spam |
 | `sending.paused` | The organization may not send email until it is resumed |

@@ -426,7 +426,7 @@ Creates a campaign in `draft` status.
 | `name` | `string` | Yes | Campaign name |
 | `subject` | `string` | No | Email subject (or use template) |
 | `topicId` | `string` | No | Subscription topic ID for unsubscribe filtering |
-| `templateId` | `string` | No | Template ID or slug |
+| `templateId` | `string` | To send | Template ID or slug |
 | `templateData` | `object` | No | Template variables |
 | `fromName` | `string` | No | Sender display name. An address in it that is not the sender's own is written as `name at domain` |
 | `fromEmail` | `string` | No | Sender email address |

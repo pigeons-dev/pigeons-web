@@ -21,7 +21,7 @@ draft → scheduled → sending → sent
 | `draft` | Campaign is being configured. Can be edited. |
 | `scheduled` | Waiting for `scheduledAt` time. Can be cancelled. |
 | `sending` | Actively sending to recipients. Can be paused or cancelled. |
-| `paused` | Sending paused. Can be resumed. |
+| `paused` | Stopped by you, or by Pigeons when it cannot go on, such as when the template was deleted. Can be resumed, and then goes on with whoever has not got it yet. |
 | `sent` | All emails have been processed. |
 | `cancelled` | Campaign was cancelled before completing. |
 
@@ -129,7 +129,7 @@ curl -X POST http://localhost:3891/v1/campaigns/cmp_abc123.../send \
   -d '{"scheduledAt": "2024-06-01T09:00:00Z"}'
 ```
 
-The campaign must have either a `templateId` or a `subject`. When sending, Pigeons:
+The campaign needs a `templateId`, the id or the slug of a template. The template is rendered once first, so a mistake in it is reported here and nothing is sent. When sending, Pigeons:
 
 1. Queries all contacts matching the audience filter
 2. Excludes unsubscribed, bounced, and complained contacts
@@ -216,7 +216,7 @@ curl -X POST http://localhost:3891/v1/sequences \
 
 | Type | Fields | Description |
 |---|---|---|
-| `email` | `templateId`, `subject`, `templateData`, `topicId` | Sends an email using a template |
+| `email` | `templateId`, `subject`, `templateData`, `topicId` | Sends an email using a template, named by its id or slug. `subject` replaces that of the template |
 | `delay` | `delayDuration` | Waits before proceeding. A whole number and `s`, `m`, `h` or `d`, such as `30m`, `12h` or `7d` |
 | `condition` | `condition` | Evaluates a condition before continuing |
 
@@ -226,12 +226,12 @@ curl -X POST http://localhost:3891/v1/sequences \
 |---|---|
 | `draft` | Being configured. Can't enroll contacts yet. |
 | `active` | Running. Contacts can be enrolled. |
-| `paused` | Temporarily stopped. Active enrollments are frozen. |
+| `paused` | Temporarily stopped. Everyone keeps their place, and goes on when the sequence is activated again. Pigeons pauses it itself when a template of it was deleted |
 | `archived` | Permanently disabled. |
 
 ### Activate a sequence
 
-A sequence must have at least one step before it can be activated:
+A sequence needs at least one step, and a template for each of its emails, before it can be activated:
 
 ```bash
 curl -X POST http://localhost:3891/v1/sequences/seq_abc123.../activate \
@@ -272,7 +272,7 @@ curl "http://localhost:3891/v1/sequences/seq_abc123.../enrollments?status=active
 
 ### Update a sequence
 
-Pause the sequence first, then update:
+Pause the sequence first, then update. Whoever is at the third step goes on with the third of the new steps:
 
 ```bash
 curl -X POST http://localhost:3891/v1/sequences/seq_abc123.../pause \
