@@ -77,7 +77,7 @@ The [audit log](/docs/approvals/#audit-log) is a table, not output. It records w
 1. **Put HTTPS in front.** Pigeons serves HTTP. Use a reverse proxy, and set `PIGEONS_TRUST_PROXY`, see [Self-Hosting](/docs/self-hosting/#https).
 2. **Set `PIGEONS_ENCRYPTION_KEY`** before you create webhooks or connect Slack, and keep a copy somewhere else. Without the key, what it encrypted cannot be read again.
 3. **Protect the database.** It holds every message in plain text. Keep it on an encrypted disk, and treat its backups the same way.
-4. **Back it up.** Use `sqlite3 pigeons.db ".backup copy.db"` while the server runs. Copying the file is only right when the server is stopped: while it runs, the latest messages are in `pigeons.db-wal` beside it. An [export](/docs/data/#export) is not a backup.
+4. **Back it up.** While the server runs, use `(umask 077; sqlite3 pigeons.db "VACUUM INTO 'copy.db'")`. It copies one moment of the database, and mail goes on meanwhile. The copy must not exist yet, and only your user can read it. Do not use `.backup` for this: it starts again whenever the server stores something, so on a busy server it never ends. Copying the file is only right when the server is stopped: while it runs, the latest messages are in `pigeons.db-wal` beside it. An [export](/docs/data/#export) is not a backup.
 5. **Close the S3 bucket.** No public access, and a lifecycle rule if received mail should not stay for ever.
 6. **Give AWS only what is needed.** `pigeons setup aws` creates a user with a narrow policy. Do not run the server with an administrator's AWS key.
 7. **Hand out narrow keys.** An agent gets an agent key, a dashboard a read-only key, a script the scopes it needs. Give keys an end date where you can.
