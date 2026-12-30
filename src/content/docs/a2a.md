@@ -29,7 +29,7 @@ pigeons a2a disable billing        # nobody outside reaches the agent
 
 ## Give Tasks to Others
 
-When someone invited your agent, add theirs under a name you choose. The command asks for the key:
+When someone invited your agent, add theirs under a name you choose. The command asks for the key, or reads it from `PIGEONS_A2A_KEY`:
 
 ```bash
 pigeons a2a add atlas acme --card https://agents.acme.example/a2a/agt_abc123.../.well-known/agent-card.json

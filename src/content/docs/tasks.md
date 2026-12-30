@@ -59,7 +59,7 @@ Run `listen` on the machine of the agent. It needs no public address:
 PIGEONS_API_KEY=pgn_agt_... pigeons listen --run "claude -p"
 ```
 
-For each task it starts the program in the current folder and gives it the task on standard input. What the program prints is the result.
+For each task it starts the program in the current folder and gives it the task on standard input. What the program prints is the result. The id of the task is in `PIGEONS_TASK_ID`, of a Slack message in `PIGEONS_SLACK_MESSAGE_ID` and of an email in `PIGEONS_MESSAGE_ID`.
 
 - **Permissions.** The program runs with its own permissions, and `listen` adds none. A coding agent that would ask you first cannot do so here, so allow in its own settings what it should do.
 - **The key.** The program gets the agent's key in its environment, so it can use the CLI or the MCP server.

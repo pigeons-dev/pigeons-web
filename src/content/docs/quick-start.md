@@ -33,7 +33,7 @@ docker run -d \
 On first boot, Pigeons runs database migrations and generates an API key. Grab it from the logs:
 
 ```bash
-docker logs pigeons 2>&1 | grep "Your API key"
+docker logs pigeons 2>&1 | grep pgn_
 ```
 
 The key starts with `pgn_`. Save it somewhere safe - it is only printed once.
@@ -44,7 +44,7 @@ Verify the server is running:
 curl http://localhost:3891/health
 ```
 
-You should see `{"status":"ok"}`.
+You should see `"status":"ok"` and the version of the server.
 
 ## Send your first email
 
@@ -120,14 +120,14 @@ pigeons = Pigeons(
     api_key="pgn_your_key_here",
 )
 
-email = pigeons.emails.send(
-    to="success@simulator.amazonses.com",
-    subject="Hello from Pigeons",
-    html="<h1>It works!</h1>",
-)
+email = pigeons.emails.send({
+    "to": "success@simulator.amazonses.com",
+    "subject": "Hello from Pigeons",
+    "html": "<h1>It works!</h1>",
+})
 
-print(email.id)     # msg_abc123...
-print(email.status) # "queued"
+print(email["id"])      # msg_abc123...
+print(email["status"])  # "queued"
 ```
 
 ### CLI

@@ -33,7 +33,7 @@ const features: Feature[] = [
     icon: Bot,
     title: "MCP Server",
     description:
-      "14 tools for AI agents to send email, manage contacts, and run campaigns through the Model Context Protocol.",
+      "More than 40 tools for AI agents to send email, manage contacts, and run campaigns through the Model Context Protocol.",
   },
   {
     icon: Code,

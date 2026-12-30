@@ -236,6 +236,8 @@ pigeons agent cancel-scheduled atlas sch_abc123...
 All three work the same under `/v1/inboxes/:id/...`, and in the SDKs:
 
 ```typescript
+import { isScheduled } from '@pigeons/pigeons-ts'
+
 const { data } = await pigeons.agents.messages.list('me', { q: 'invoice friday', from: 'partner.example' })
 await pigeons.agents.messages.forward('me', data[0].id, { to: 'colleague@yourdomain.com', text: 'Can you look at this?' })
 const later = await pigeons.agents.messages.send('me', { to: 'customer@example.com', subject: 'Reminder', text: 'See you tomorrow.', scheduledAt: '2027-01-05T09:30:00Z' })

@@ -301,6 +301,8 @@ const page = await pigeons.sequences.enrollments(sequence.id, { status: 'active'
 ## Agents
 
 ```typescript
+import { isHeld } from '@pigeons/pigeons-ts'
+
 await pigeons.agents.create({ handle: 'atlas', email: 'atlas@yourdomain.com' })
 await pigeons.agents.messages.send('atlas', { to: 'user@example.com', subject: 'Hello', text: 'Hi' })
 const { data: messages } = await pigeons.agents.messages.list('atlas', { direction: 'inbound' })
@@ -318,7 +320,7 @@ if (isHeld(result)) {
 }
 ```
 
-`isHeld` is exported by the package. More in [Agents](/docs/agents/), [Tasks Between Agents](/docs/tasks/) and [Approvals & Contact Rules](/docs/approvals/).
+More in [Agents](/docs/agents/), [Tasks Between Agents](/docs/tasks/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 
