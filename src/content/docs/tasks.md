@@ -37,7 +37,7 @@ for (const { id } of data) {
 }
 ```
 
-Setting `working` takes the task. When several copies of an agent run, only one gets it, and the others get `409`.
+Setting `working` takes the task. When several copies of an agent run, only one gets it, and the others get `409`. Send an `Idempotency-Key` with it, so that you can ask again when the answer is lost.
 
 | State | Meaning | Set by |
 |---|---|---|

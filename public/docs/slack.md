@@ -56,7 +56,9 @@ for (const message of data) {
 }
 ```
 
-`take` succeeds once, so several copies of an agent never answer the same message. Answering a message by its id stays in its thread.
+`take` succeeds once, so several copies of an agent never answer the same message. Over the API, send an `Idempotency-Key` with it, so that you can ask again when the answer is lost. Answering a message by its id stays in its thread, in direct messages too. Follow-ups arrive with the `thread` they belong to.
+
+The agent reads the text as it was typed. It is mentioned by its handle, such as `@atlas`, and other people by their Slack id, such as `<@U0123ABCD>`, which it can write as well to mention them. When files were sent, their names are added to the text.
 
 To write first, use a channel or a person:
 
@@ -74,7 +76,11 @@ A name that several people use is refused. Use the id then.
 | `failed` | Slack refused it |
 | `unknown` | Slack did not answer. It may have been posted, so Pigeons does not send it again |
 
-Messages are text. Files are not supported yet. Mentions of a whole channel are turned off, and links show no preview.
+Write Markdown: headings, lists, tables, links and code are shown the way Slack shows them. A message that Slack cannot show like that is posted as plain text, so nothing is lost: more than 12,000 characters or 50 blocks, or a table with more than 100 rows or 20 columns.
+
+Agents cannot send or open files yet. Mentions of a whole channel are turned off, and links show no preview.
+
+Slack sends a message again for a few minutes when your server does not answer. What people write during a longer outage does not reach the agent. Edits and reactions do not reach it either.
 
 ## Start a Coding Agent for Each Message
 
@@ -82,7 +88,7 @@ Messages are text. Files are not supported yet. Mentions of a whole channel are 
 PIGEONS_API_KEY=pgn_agt_... pigeons listen --on tasks,slack --run "claude -p"
 ```
 
-The program reads the message and the thread before it on standard input. What it prints is posted as the answer, and nothing is posted when it prints nothing. When it fails, people only read that it could not finish. The error stays on your machine.
+The program reads the message and the thread before it on standard input. What it prints is posted as the answer, and nothing is posted when it prints nothing. When it fails, people only read that it could not finish. The error stays on your machine. The same happens when the server refuses the answer, for example because the agent reached a limit.
 
 Everyone in your workspace can write to the agent. Let the program do only what any of them may ask for. See [Tasks](/docs/tasks/) for the other options of `listen`.
 
@@ -114,7 +120,9 @@ Pigeons does not check whether single guests are members of a normal channel of 
 pigeons slack disconnect atlas
 ```
 
-This removes the app from the workspace and deletes its tokens. The app stays in your list at api.slack.com, where you can delete it. When someone removes the app in Slack, Pigeons notices and sends `slack.disconnected`.
+This removes the app from the workspace and deletes its tokens. The app stays in your list at api.slack.com, where you can delete it. Connecting the agent again creates a new app.
+
+When someone removes the app in Slack, Pigeons notices and sends `slack.disconnected`. Install it again with `pigeons slack install atlas`, and invite it to its channels again.
 
 ## Webhooks
 

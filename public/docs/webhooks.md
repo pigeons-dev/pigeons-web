@@ -40,7 +40,7 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `contact.unsubscribed` | A contact unsubscribes |
 | `campaign.sent` | A campaign starts sending |
 | `campaign.completed` | A campaign finishes sending to all recipients |
-| `campaign.paused` | A campaign stopped because the organization is paused or its day is full |
+| `campaign.paused` | A campaign stopped because the organization is paused, its day is full, or its template is gone. `reason` says which |
 | `suppression.created` | An address was added to the [suppression list](/docs/sending-protection/) |
 | `sending.warning` | Too much of the organization's mail bounced or was reported as spam |
 | `sending.paused` | The organization may not send email until it is resumed |
@@ -230,7 +230,12 @@ Failed deliveries are retried with exponential backoff:
 |---|---|
 | 1 | Immediate |
 | 2 | 1 minute |
-| 3 (final) | 5 minutes |
+| 3 | 5 minutes |
+| 4 | 15 minutes |
+| 5 | 1 hour |
+| 6 | 3 hours |
+| 7 | 6 hours |
+| 8 (final) | 12 hours |
 
 A delivery is considered failed if:
 
@@ -238,11 +243,13 @@ A delivery is considered failed if:
 - The request times out (10 second timeout)
 - The connection fails
 
-After the third attempt, the delivery is abandoned. You can still replay it.
+After the eighth attempt, about 22 hours after the first, the delivery is abandoned. You can still replay it.
 
-### Auto-disable
+### When your endpoint is down
 
-After 10 consecutive failures across any deliveries, the webhook is automatically disabled (status set to `disabled`). Re-enable it by updating the webhook:
+After 10 failures in a row, Pigeons takes your endpoint to be down. It then tries one delivery now and then, at first every minute and later every 15 minutes, and the others wait without using up their attempts. As soon as one arrives, the rest follow within a minute or so. `failingSince` in the webhook says since when nothing arrived, and is `null` otherwise.
+
+When nothing has arrived for three days, the webhook is disabled (status set to `disabled`), and the [audit log](/docs/api-reference/#audit-log) has an entry `webhook.disabled`. A disabled webhook misses the events of that time. Enable it again by updating the webhook:
 
 ```bash
 curl -X PATCH http://localhost:3891/v1/webhooks/whk_abc123... \

@@ -112,7 +112,7 @@ curl -X POST http://localhost:3891/v1/contacts/batch \
 ```
 
 ```typescript
-const result = await pigeons.contacts.batchCreate([
+const result = await pigeons.contacts.batch([
   { email: 'alice@example.com', firstName: 'Alice', tags: ['import'] },
   { email: 'bob@example.com', firstName: 'Bob', tags: ['import'] },
   { email: 'carol@example.com', firstName: 'Carol', tags: ['import'] },

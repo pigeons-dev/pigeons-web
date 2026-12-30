@@ -43,7 +43,7 @@ Verifies the API key is valid and prints the key name and scopes.
 pigeons status
 ```
 
-Shows server health, domain verification status, and recent email activity.
+Shows whether the server can be reached, and its version.
 
 ---
 

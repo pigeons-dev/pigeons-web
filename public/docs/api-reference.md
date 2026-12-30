@@ -37,6 +37,8 @@ curl -X POST http://localhost:3891/v1/emails \
   -d '{"to": "user@example.com", "subject": "Hello", "text": "Hi"}'
 ```
 
+When the server is killed in the moment it sends a message of an agent or an inbox, nobody can say whether it went out. The same request is then answered with `409` and the code `request_interrupted`, and sends nothing. Look for the message before you send it with another key.
+
 ### Error format
 
 All errors return a consistent JSON shape:
@@ -212,12 +214,6 @@ GET /v1/domains
     }
   ]
 }
-```
-
-### Get domain
-
-```
-GET /v1/domains/:id
 ```
 
 ### Verify a domain
@@ -432,7 +428,7 @@ Creates a campaign in `draft` status.
 | `name` | `string` | Yes | Campaign name |
 | `subject` | `string` | No | Email subject (or use template) |
 | `topicId` | `string` | No | Subscription topic ID for unsubscribe filtering |
-| `templateId` | `string` | No | Template ID or slug |
+| `templateId` | `string` | To send | Template ID or slug |
 | `templateData` | `object` | No | Template variables |
 | `fromName` | `string` | No | Sender display name. An address in it that is not the sender's own is written as `name at domain` |
 | `fromEmail` | `string` | No | Sender email address |
@@ -670,6 +666,31 @@ PATCH /v1/agents/:agent/threads/:threadId
 ```
 
 They take and return the same as the inbox endpoints below. With an agent key, a message to someone new answers `202` and is [held](#approvals).
+
+With a message, and with mail that waits, you can also:
+
+```
+POST /v1/agents/:agent/messages/:messageId/take
+POST /v1/agents/:agent/messages/:messageId/forward
+POST /v1/agents/:agent/messages/:messageId/release
+POST /v1/agents/:agent/messages/:messageId/drop
+GET /v1/agents/:agent/messages/:messageId/attachments/:attachmentId
+DELETE /v1/agents/:agent/messages/:messageId
+DELETE /v1/agents/:agent/threads/:threadId
+GET /v1/agents/:agent/scheduled
+GET /v1/agents/:agent/scheduled/:scheduledId
+DELETE /v1/agents/:agent/scheduled/:scheduledId
+```
+
+| Request | What it does |
+|---|---|
+| Take | Marks a received message as dealt with. It succeeds once, so [two copies of an agent](/docs/agents/#wait-for-new-mail) never answer the same mail |
+| Forward | Takes `to`, and optionally `cc`, `text`, `includeAttachments`, `labels`, `reason` and `expiresInHours` |
+| Release, drop | Decides on mail that [screening held](/docs/approvals/). Needs an admin key |
+| Attachment | Answers with the [file](/docs/attachments/) itself |
+| Scheduled | Lists, shows and cancels messages sent with `scheduledAt` |
+
+All of them work the same under `/v1/inboxes/:id`.
 
 ### Tasks
 
@@ -959,6 +980,14 @@ GET /v1/webhooks/:id/deliveries
 POST /v1/webhooks/:id/deliveries/:deliveryId/replay
 ```
 
+### Replace the secret
+
+```
+POST /v1/webhooks/:id/rotate-secret
+```
+
+Returns the new `secret` once. The old one stays valid for 24 hours, see [Replace a secret](/docs/webhooks/#replace-a-secret).
+
 ### Delete a webhook
 
 ```
@@ -1022,9 +1051,16 @@ See [Organizations](/docs/organizations/) for a walkthrough.
 ```
 GET /v1/organization
 PATCH /v1/organization
+GET /v1/organization/sending
+POST /v1/organization/sending/pause
+POST /v1/organization/sending/resume
+GET /v1/organization/export
+POST /v1/organization/erase
 ```
 
-`PATCH` sets `defaultDomain`, `fromEmail`, `approverEmail` and `aiNotice`, and needs an admin key.
+`PATCH` sets `defaultDomain`, `fromEmail`, `approverEmail`, `aiNotice` and `messageRetentionDays`, and needs an admin key.
+
+`sending` shows how much of your mail bounced or was reported as spam, and stops or restarts it, see [Sending Protection](/docs/sending-protection/). `export` returns everything the organization holds as one JSON file, and `erase` deletes what is stored about one `address`, see [Data](/docs/data/). Both need an admin key without scopes.
 
 ### Manage organizations
 
@@ -1038,6 +1074,9 @@ PATCH /v1/organizations/:id
 DELETE /v1/organizations/:id?confirm=:id
 POST /v1/organizations/:id/api-keys
 DELETE /v1/organizations/:id/domains/:domain
+GET /v1/organizations/:id/sending
+POST /v1/organizations/:id/sending/pause
+POST /v1/organizations/:id/sending/resume
 ```
 
 | Field | Type | Description |
@@ -1051,13 +1090,58 @@ Creating an organization returns its first admin key as `apiKey`, once.
 
 ---
 
+## Topics
+
+Subjects that contacts can unsubscribe from one by one, see [Contacts](/docs/contacts/).
+
+```
+POST /v1/topics
+GET /v1/topics
+GET /v1/topics/:id
+PATCH /v1/topics/:id
+DELETE /v1/topics/:id
+```
+
+Creating and updating take a `name`, unique in the organization, and a `description`.
+
+---
+
+## Suppressions
+
+Addresses that get no more mail from you. Bounces and complaints add to the list by themselves, see [Sending Protection](/docs/sending-protection/).
+
+```
+GET /v1/suppressions
+POST /v1/suppressions
+GET /v1/suppressions/:idOrAddress
+DELETE /v1/suppressions/:idOrAddress
+```
+
+Adding one takes an `address` and optionally a `note`. The list takes `reason`, `limit` and `cursor`.
+
+---
+
+## Statistics
+
+```
+GET /v1/stats
+```
+
+Counts and rates for all mail of the organization.
+
+---
+
 ## Unauthenticated Endpoints
 
-These endpoints sit outside auth middleware:
+These endpoints take no API key. Those that change something check a signature or a secret in the address:
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/health` | Health check  -  returns `{ "status": "ok" }` |
+| `GET` | `/health` | Health check  -  returns `status` and `version` |
 | `POST` | `/v1/internal/ses/events` | SES delivery/bounce/complaint events via SNS |
 | `POST` | `/v1/internal/ses/inbound` | SES inbound email notifications via SNS |
 | `GET` | `/v1/t/:emailId` | Open tracking pixel (1x1 transparent GIF) |
+| `GET`, `POST` | `/v1/u/...` | Unsubscribe links |
+| `GET`, `POST` | `/v1/a/...` | Approval links in emails to the approver |
+| `POST` | `/v1/slack/events/:id` | Messages and buttons from [Slack](/docs/slack/), signed by Slack |
+| `POST` | `/a2a/...` | Tasks from [agents on other servers](/docs/a2a/), with the key you gave them |

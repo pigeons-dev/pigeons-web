@@ -56,7 +56,7 @@ for (const message of data) {
 }
 ```
 
-`take` succeeds once, so several copies of an agent never answer the same message. Answering a message by its id stays in its thread, in direct messages too. Follow-ups arrive with the `thread` they belong to.
+`take` succeeds once, so several copies of an agent never answer the same message. Over the API, send an `Idempotency-Key` with it, so that you can ask again when the answer is lost. Answering a message by its id stays in its thread, in direct messages too. Follow-ups arrive with the `thread` they belong to.
 
 The agent reads the text as it was typed. It is mentioned by its handle, such as `@atlas`, and other people by their Slack id, such as `<@U0123ABCD>`, which it can write as well to mention them. When files were sent, their names are added to the text.
 

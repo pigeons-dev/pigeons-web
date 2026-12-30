@@ -128,6 +128,8 @@ curl -X POST http://localhost:3891/v1/agents/me/messages/imsg_abc123.../take -H 
 
 Taking works once. Of several copies of an agent that wait for the same mailbox, one gets `200` and deals with the message, and the others get `409` with the code `message_taken`.
 
+If the connection drops before the answer arrives, you cannot know whether the message is yours. Send an `Idempotency-Key` header with a new random value for each message you take, and send the same request again: you get the first answer once more. The SDKs and `pigeons listen` do this for you.
+
 | Parameter | Meaning |
 |---|---|
 | `new=true` | Only received mail that was not answered or taken |
@@ -236,6 +238,8 @@ pigeons agent cancel-scheduled atlas sch_abc123...
 All three work the same under `/v1/inboxes/:id/...`, and in the SDKs:
 
 ```typescript
+import { isScheduled } from '@pigeons/pigeons-ts'
+
 const { data } = await pigeons.agents.messages.list('me', { q: 'invoice friday', from: 'partner.example' })
 await pigeons.agents.messages.forward('me', data[0].id, { to: 'colleague@yourdomain.com', text: 'Can you look at this?' })
 const later = await pigeons.agents.messages.send('me', { to: 'customer@example.com', subject: 'Reminder', text: 'See you tomorrow.', scheduledAt: '2027-01-05T09:30:00Z' })

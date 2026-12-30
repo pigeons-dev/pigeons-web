@@ -128,6 +128,8 @@ curl -X POST http://localhost:3891/v1/agents/me/messages/imsg_abc123.../take -H 
 
 Taking works once. Of several copies of an agent that wait for the same mailbox, one gets `200` and deals with the message, and the others get `409` with the code `message_taken`.
 
+If the connection drops before the answer arrives, you cannot know whether the message is yours. Send an `Idempotency-Key` header with a new random value for each message you take, and send the same request again: you get the first answer once more. The SDKs and `pigeons listen` do this for you.
+
 | Parameter | Meaning |
 |---|---|
 | `new=true` | Only received mail that was not answered or taken |

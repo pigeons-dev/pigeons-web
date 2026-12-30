@@ -42,7 +42,7 @@ docker run -d \
 On first boot, Pigeons runs database migrations and generates an API key. Grab it from the logs:
 
 ```bash
-docker logs pigeons 2>&1 | grep "Your API key"
+docker logs pigeons 2>&1 | grep pgn_
 ```
 
 The key starts with `pgn_`. Save it somewhere safe - it is only printed once.
@@ -53,7 +53,7 @@ Verify the server is running:
 curl http://localhost:3891/health
 ```
 
-You should see `{"status":"ok"}`.
+You should see `"status":"ok"` and the version of the server.
 
 ## Send your first email
 
@@ -129,14 +129,14 @@ pigeons = Pigeons(
     api_key="pgn_your_key_here",
 )
 
-email = pigeons.emails.send(
-    to="success@simulator.amazonses.com",
-    subject="Hello from Pigeons",
-    html="<h1>It works!</h1>",
-)
+email = pigeons.emails.send({
+    "to": "success@simulator.amazonses.com",
+    "subject": "Hello from Pigeons",
+    "html": "<h1>It works!</h1>",
+})
 
-print(email.id)     # msg_abc123...
-print(email.status) # "queued"
+print(email["id"])      # msg_abc123...
+print(email["status"])  # "queued"
 ```
 
 ### CLI
@@ -408,6 +408,8 @@ curl -X POST http://localhost:3891/v1/emails \
   -d '{"to": "user@example.com", "subject": "Hello", "text": "Hi"}'
 ```
 
+When the server is killed in the moment it sends a message of an agent or an inbox, nobody can say whether it went out. The same request is then answered with `409` and the code `request_interrupted`, and sends nothing. Look for the message before you send it with another key.
+
 ### Error format
 
 All errors return a consistent JSON shape:
@@ -583,12 +585,6 @@ GET /v1/domains
     }
   ]
 }
-```
-
-### Get domain
-
-```
-GET /v1/domains/:id
 ```
 
 ### Verify a domain
@@ -803,7 +799,7 @@ Creates a campaign in `draft` status.
 | `name` | `string` | Yes | Campaign name |
 | `subject` | `string` | No | Email subject (or use template) |
 | `topicId` | `string` | No | Subscription topic ID for unsubscribe filtering |
-| `templateId` | `string` | No | Template ID or slug |
+| `templateId` | `string` | To send | Template ID or slug |
 | `templateData` | `object` | No | Template variables |
 | `fromName` | `string` | No | Sender display name. An address in it that is not the sender's own is written as `name at domain` |
 | `fromEmail` | `string` | No | Sender email address |
@@ -1041,6 +1037,31 @@ PATCH /v1/agents/:agent/threads/:threadId
 ```
 
 They take and return the same as the inbox endpoints below. With an agent key, a message to someone new answers `202` and is [held](#approvals).
+
+With a message, and with mail that waits, you can also:
+
+```
+POST /v1/agents/:agent/messages/:messageId/take
+POST /v1/agents/:agent/messages/:messageId/forward
+POST /v1/agents/:agent/messages/:messageId/release
+POST /v1/agents/:agent/messages/:messageId/drop
+GET /v1/agents/:agent/messages/:messageId/attachments/:attachmentId
+DELETE /v1/agents/:agent/messages/:messageId
+DELETE /v1/agents/:agent/threads/:threadId
+GET /v1/agents/:agent/scheduled
+GET /v1/agents/:agent/scheduled/:scheduledId
+DELETE /v1/agents/:agent/scheduled/:scheduledId
+```
+
+| Request | What it does |
+|---|---|
+| Take | Marks a received message as dealt with. It succeeds once, so [two copies of an agent](/docs/agents/#wait-for-new-mail) never answer the same mail |
+| Forward | Takes `to`, and optionally `cc`, `text`, `includeAttachments`, `labels`, `reason` and `expiresInHours` |
+| Release, drop | Decides on mail that [screening held](/docs/approvals/). Needs an admin key |
+| Attachment | Answers with the [file](/docs/attachments/) itself |
+| Scheduled | Lists, shows and cancels messages sent with `scheduledAt` |
+
+All of them work the same under `/v1/inboxes/:id`.
 
 ### Tasks
 
@@ -1330,6 +1351,14 @@ GET /v1/webhooks/:id/deliveries
 POST /v1/webhooks/:id/deliveries/:deliveryId/replay
 ```
 
+### Replace the secret
+
+```
+POST /v1/webhooks/:id/rotate-secret
+```
+
+Returns the new `secret` once. The old one stays valid for 24 hours, see [Replace a secret](/docs/webhooks/#replace-a-secret).
+
 ### Delete a webhook
 
 ```
@@ -1393,9 +1422,16 @@ See [Organizations](/docs/organizations/) for a walkthrough.
 ```
 GET /v1/organization
 PATCH /v1/organization
+GET /v1/organization/sending
+POST /v1/organization/sending/pause
+POST /v1/organization/sending/resume
+GET /v1/organization/export
+POST /v1/organization/erase
 ```
 
-`PATCH` sets `defaultDomain`, `fromEmail`, `approverEmail` and `aiNotice`, and needs an admin key.
+`PATCH` sets `defaultDomain`, `fromEmail`, `approverEmail`, `aiNotice` and `messageRetentionDays`, and needs an admin key.
+
+`sending` shows how much of your mail bounced or was reported as spam, and stops or restarts it, see [Sending Protection](/docs/sending-protection/). `export` returns everything the organization holds as one JSON file, and `erase` deletes what is stored about one `address`, see [Data](/docs/data/). Both need an admin key without scopes.
 
 ### Manage organizations
 
@@ -1409,6 +1445,9 @@ PATCH /v1/organizations/:id
 DELETE /v1/organizations/:id?confirm=:id
 POST /v1/organizations/:id/api-keys
 DELETE /v1/organizations/:id/domains/:domain
+GET /v1/organizations/:id/sending
+POST /v1/organizations/:id/sending/pause
+POST /v1/organizations/:id/sending/resume
 ```
 
 | Field | Type | Description |
@@ -1422,16 +1461,61 @@ Creating an organization returns its first admin key as `apiKey`, once.
 
 ---
 
+## Topics
+
+Subjects that contacts can unsubscribe from one by one, see [Contacts](/docs/contacts/).
+
+```
+POST /v1/topics
+GET /v1/topics
+GET /v1/topics/:id
+PATCH /v1/topics/:id
+DELETE /v1/topics/:id
+```
+
+Creating and updating take a `name`, unique in the organization, and a `description`.
+
+---
+
+## Suppressions
+
+Addresses that get no more mail from you. Bounces and complaints add to the list by themselves, see [Sending Protection](/docs/sending-protection/).
+
+```
+GET /v1/suppressions
+POST /v1/suppressions
+GET /v1/suppressions/:idOrAddress
+DELETE /v1/suppressions/:idOrAddress
+```
+
+Adding one takes an `address` and optionally a `note`. The list takes `reason`, `limit` and `cursor`.
+
+---
+
+## Statistics
+
+```
+GET /v1/stats
+```
+
+Counts and rates for all mail of the organization.
+
+---
+
 ## Unauthenticated Endpoints
 
-These endpoints sit outside auth middleware:
+These endpoints take no API key. Those that change something check a signature or a secret in the address:
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/health` | Health check  -  returns `{ "status": "ok" }` |
+| `GET` | `/health` | Health check  -  returns `status` and `version` |
 | `POST` | `/v1/internal/ses/events` | SES delivery/bounce/complaint events via SNS |
 | `POST` | `/v1/internal/ses/inbound` | SES inbound email notifications via SNS |
 | `GET` | `/v1/t/:emailId` | Open tracking pixel (1x1 transparent GIF) |
+| `GET`, `POST` | `/v1/u/...` | Unsubscribe links |
+| `GET`, `POST` | `/v1/a/...` | Approval links in emails to the approver |
+| `POST` | `/v1/slack/events/:id` | Messages and buttons from [Slack](/docs/slack/), signed by Slack |
+| `POST` | `/a2a/...` | Tasks from [agents on other servers](/docs/a2a/), with the key you gave them |
 
 
 ============================================================
@@ -1741,6 +1825,8 @@ const page = await pigeons.sequences.enrollments(sequence.id, { status: 'active'
 ## Agents
 
 ```typescript
+import { isHeld } from '@pigeons/pigeons-ts'
+
 await pigeons.agents.create({ handle: 'atlas', email: 'atlas@yourdomain.com' })
 await pigeons.agents.messages.send('atlas', { to: 'user@example.com', subject: 'Hello', text: 'Hi' })
 const { data: messages } = await pigeons.agents.messages.list('atlas', { direction: 'inbound' })
@@ -1758,7 +1844,7 @@ if (isHeld(result)) {
 }
 ```
 
-`isHeld` is exported by the package. More in [Agents](/docs/agents/), [Tasks Between Agents](/docs/tasks/) and [Approvals & Contact Rules](/docs/approvals/).
+More in [Agents](/docs/agents/), [Tasks Between Agents](/docs/tasks/) and [Approvals & Contact Rules](/docs/approvals/).
 
 ---
 
@@ -2235,7 +2321,7 @@ Verifies the API key is valid and prints the key name and scopes.
 pigeons status
 ```
 
-Shows server health, domain verification status, and recent email activity.
+Shows whether the server can be reached, and its version.
 
 ---
 
@@ -3062,7 +3148,7 @@ curl -X POST http://localhost:3891/v1/contacts/batch \
 ```
 
 ```typescript
-const result = await pigeons.contacts.batchCreate([
+const result = await pigeons.contacts.batch([
   { email: 'alice@example.com', firstName: 'Alice', tags: ['import'] },
   { email: 'bob@example.com', firstName: 'Bob', tags: ['import'] },
   { email: 'carol@example.com', firstName: 'Carol', tags: ['import'] },
@@ -3637,6 +3723,8 @@ curl -X POST http://localhost:3891/v1/agents/me/messages/imsg_abc123.../take -H 
 
 Taking works once. Of several copies of an agent that wait for the same mailbox, one gets `200` and deals with the message, and the others get `409` with the code `message_taken`.
 
+If the connection drops before the answer arrives, you cannot know whether the message is yours. Send an `Idempotency-Key` header with a new random value for each message you take, and send the same request again: you get the first answer once more. The SDKs and `pigeons listen` do this for you.
+
 | Parameter | Meaning |
 |---|---|
 | `new=true` | Only received mail that was not answered or taken |
@@ -3745,6 +3833,8 @@ pigeons agent cancel-scheduled atlas sch_abc123...
 All three work the same under `/v1/inboxes/:id/...`, and in the SDKs:
 
 ```typescript
+import { isScheduled } from '@pigeons/pigeons-ts'
+
 const { data } = await pigeons.agents.messages.list('me', { q: 'invoice friday', from: 'partner.example' })
 await pigeons.agents.messages.forward('me', data[0].id, { to: 'colleague@yourdomain.com', text: 'Can you look at this?' })
 const later = await pigeons.agents.messages.send('me', { to: 'customer@example.com', subject: 'Reminder', text: 'See you tomorrow.', scheduledAt: '2027-01-05T09:30:00Z' })
@@ -4049,7 +4139,7 @@ for (const { id } of data) {
 }
 ```
 
-Setting `working` takes the task. When several copies of an agent run, only one gets it, and the others get `409`.
+Setting `working` takes the task. When several copies of an agent run, only one gets it, and the others get `409`. Send an `Idempotency-Key` with it, so that you can ask again when the answer is lost.
 
 | State | Meaning | Set by |
 |---|---|---|
@@ -4071,7 +4161,7 @@ Run `listen` on the machine of the agent. It needs no public address:
 PIGEONS_API_KEY=pgn_agt_... pigeons listen --run "claude -p"
 ```
 
-For each task it starts the program in the current folder and gives it the task on standard input. What the program prints is the result.
+For each task it starts the program in the current folder and gives it the task on standard input. What the program prints is the result. The id of the task is in `PIGEONS_TASK_ID`, of a Slack message in `PIGEONS_SLACK_MESSAGE_ID` and of an email in `PIGEONS_MESSAGE_ID`.
 
 - **Permissions.** The program runs with its own permissions, and `listen` adds none. A coding agent that would ask you first cannot do so here, so allow in its own settings what it should do.
 - **The key.** The program gets the agent's key in its environment, so it can use the CLI or the MCP server.
@@ -4152,7 +4242,7 @@ pigeons a2a disable billing        # nobody outside reaches the agent
 
 ## Give Tasks to Others
 
-When someone invited your agent, add theirs under a name you choose. The command asks for the key:
+When someone invited your agent, add theirs under a name you choose. The command asks for the key, or reads it from `PIGEONS_A2A_KEY`:
 
 ```bash
 pigeons a2a add atlas acme --card https://agents.acme.example/a2a/agt_abc123.../.well-known/agent-card.json
@@ -4282,7 +4372,9 @@ for (const message of data) {
 }
 ```
 
-`take` succeeds once, so several copies of an agent never answer the same message. Answering a message by its id stays in its thread.
+`take` succeeds once, so several copies of an agent never answer the same message. Over the API, send an `Idempotency-Key` with it, so that you can ask again when the answer is lost. Answering a message by its id stays in its thread, in direct messages too. Follow-ups arrive with the `thread` they belong to.
+
+The agent reads the text as it was typed. It is mentioned by its handle, such as `@atlas`, and other people by their Slack id, such as `<@U0123ABCD>`, which it can write as well to mention them. When files were sent, their names are added to the text.
 
 To write first, use a channel or a person:
 
@@ -4300,7 +4392,11 @@ A name that several people use is refused. Use the id then.
 | `failed` | Slack refused it |
 | `unknown` | Slack did not answer. It may have been posted, so Pigeons does not send it again |
 
-Messages are text. Files are not supported yet. Mentions of a whole channel are turned off, and links show no preview.
+Write Markdown: headings, lists, tables, links and code are shown the way Slack shows them. A message that Slack cannot show like that is posted as plain text, so nothing is lost: more than 12,000 characters or 50 blocks, or a table with more than 100 rows or 20 columns.
+
+Agents cannot send or open files yet. Mentions of a whole channel are turned off, and links show no preview.
+
+Slack sends a message again for a few minutes when your server does not answer. What people write during a longer outage does not reach the agent. Edits and reactions do not reach it either.
 
 ## Start a Coding Agent for Each Message
 
@@ -4308,7 +4404,7 @@ Messages are text. Files are not supported yet. Mentions of a whole channel are 
 PIGEONS_API_KEY=pgn_agt_... pigeons listen --on tasks,slack --run "claude -p"
 ```
 
-The program reads the message and the thread before it on standard input. What it prints is posted as the answer, and nothing is posted when it prints nothing. When it fails, people only read that it could not finish. The error stays on your machine.
+The program reads the message and the thread before it on standard input. What it prints is posted as the answer, and nothing is posted when it prints nothing. When it fails, people only read that it could not finish. The error stays on your machine. The same happens when the server refuses the answer, for example because the agent reached a limit.
 
 Everyone in your workspace can write to the agent. Let the program do only what any of them may ask for. See [Tasks](/docs/tasks/) for the other options of `listen`.
 
@@ -4340,7 +4436,9 @@ Pigeons does not check whether single guests are members of a normal channel of 
 pigeons slack disconnect atlas
 ```
 
-This removes the app from the workspace and deletes its tokens. The app stays in your list at api.slack.com, where you can delete it. When someone removes the app in Slack, Pigeons notices and sends `slack.disconnected`.
+This removes the app from the workspace and deletes its tokens. The app stays in your list at api.slack.com, where you can delete it. Connecting the agent again creates a new app.
+
+When someone removes the app in Slack, Pigeons notices and sends `slack.disconnected`. Install it again with `pigeons slack install atlas`, and invite it to its channels again.
 
 ## Webhooks
 
@@ -4787,7 +4885,7 @@ draft → scheduled → sending → sent
 | `draft` | Campaign is being configured. Can be edited. |
 | `scheduled` | Waiting for `scheduledAt` time. Can be cancelled. |
 | `sending` | Actively sending to recipients. Can be paused or cancelled. |
-| `paused` | Sending paused. Can be resumed. |
+| `paused` | Stopped by you, or by Pigeons when it cannot go on, such as when the template was deleted. Can be resumed, and then goes on with whoever has not got it yet. |
 | `sent` | All emails have been processed. |
 | `cancelled` | Campaign was cancelled before completing. |
 
@@ -4895,7 +4993,7 @@ curl -X POST http://localhost:3891/v1/campaigns/cmp_abc123.../send \
   -d '{"scheduledAt": "2024-06-01T09:00:00Z"}'
 ```
 
-The campaign must have either a `templateId` or a `subject`. When sending, Pigeons:
+The campaign needs a `templateId`, the id or the slug of a template. The template is rendered once first, so a mistake in it is reported here and nothing is sent. When sending, Pigeons:
 
 1. Queries all contacts matching the audience filter
 2. Excludes unsubscribed, bounced, and complained contacts
@@ -4982,7 +5080,7 @@ curl -X POST http://localhost:3891/v1/sequences \
 
 | Type | Fields | Description |
 |---|---|---|
-| `email` | `templateId`, `subject`, `templateData`, `topicId` | Sends an email using a template |
+| `email` | `templateId`, `subject`, `templateData`, `topicId` | Sends an email using a template, named by its id or slug. `subject` replaces that of the template |
 | `delay` | `delayDuration` | Waits before proceeding. A whole number and `s`, `m`, `h` or `d`, such as `30m`, `12h` or `7d` |
 | `condition` | `condition` | Evaluates a condition before continuing |
 
@@ -4992,12 +5090,12 @@ curl -X POST http://localhost:3891/v1/sequences \
 |---|---|
 | `draft` | Being configured. Can't enroll contacts yet. |
 | `active` | Running. Contacts can be enrolled. |
-| `paused` | Temporarily stopped. Active enrollments are frozen. |
+| `paused` | Temporarily stopped. Everyone keeps their place, and goes on when the sequence is activated again. Pigeons pauses it itself when a template of it was deleted |
 | `archived` | Permanently disabled. |
 
 ### Activate a sequence
 
-A sequence must have at least one step before it can be activated:
+A sequence needs at least one step, and a template for each of its emails, before it can be activated:
 
 ```bash
 curl -X POST http://localhost:3891/v1/sequences/seq_abc123.../activate \
@@ -5038,7 +5136,7 @@ curl "http://localhost:3891/v1/sequences/seq_abc123.../enrollments?status=active
 
 ### Update a sequence
 
-Pause the sequence first, then update:
+Pause the sequence first, then update. Whoever is at the third step goes on with the third of the new steps:
 
 ```bash
 curl -X POST http://localhost:3891/v1/sequences/seq_abc123.../pause \
@@ -5114,7 +5212,7 @@ Webhooks deliver real-time notifications when events happen in your Pigeons inst
 | `contact.unsubscribed` | A contact unsubscribes |
 | `campaign.sent` | A campaign starts sending |
 | `campaign.completed` | A campaign finishes sending to all recipients |
-| `campaign.paused` | A campaign stopped because the organization is paused or its day is full |
+| `campaign.paused` | A campaign stopped because the organization is paused, its day is full, or its template is gone. `reason` says which |
 | `suppression.created` | An address was added to the [suppression list](/docs/sending-protection/) |
 | `sending.warning` | Too much of the organization's mail bounced or was reported as spam |
 | `sending.paused` | The organization may not send email until it is resumed |
@@ -5304,7 +5402,12 @@ Failed deliveries are retried with exponential backoff:
 |---|---|
 | 1 | Immediate |
 | 2 | 1 minute |
-| 3 (final) | 5 minutes |
+| 3 | 5 minutes |
+| 4 | 15 minutes |
+| 5 | 1 hour |
+| 6 | 3 hours |
+| 7 | 6 hours |
+| 8 (final) | 12 hours |
 
 A delivery is considered failed if:
 
@@ -5312,11 +5415,13 @@ A delivery is considered failed if:
 - The request times out (10 second timeout)
 - The connection fails
 
-After the third attempt, the delivery is abandoned. You can still replay it.
+After the eighth attempt, about 22 hours after the first, the delivery is abandoned. You can still replay it.
 
-### Auto-disable
+### When your endpoint is down
 
-After 10 consecutive failures across any deliveries, the webhook is automatically disabled (status set to `disabled`). Re-enable it by updating the webhook:
+After 10 failures in a row, Pigeons takes your endpoint to be down. It then tries one delivery now and then, at first every minute and later every 15 minutes, and the others wait without using up their attempts. As soon as one arrives, the rest follow within a minute or so. `failingSince` in the webhook says since when nothing arrived, and is `null` otherwise.
+
+When nothing has arrived for three days, the webhook is disabled (status set to `disabled`), and the [audit log](/docs/api-reference/#audit-log) has an entry `webhook.disabled`. A disabled webhook misses the events of that time. Enable it again by updating the webhook:
 
 ```bash
 curl -X PATCH http://localhost:3891/v1/webhooks/whk_abc123... \
