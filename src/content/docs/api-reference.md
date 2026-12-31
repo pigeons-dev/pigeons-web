@@ -39,6 +39,8 @@ curl -X POST http://localhost:3891/v1/emails \
 
 When the server is killed in the moment it sends a message of an agent or an inbox, nobody can say whether it went out. The same request is then answered with `409` and the code `request_interrupted`, and sends nothing. Look for the message before you send it with another key.
 
+Taking a message or a task, and answering a task, are safe to ask for again with the same key, whenever the server was killed.
+
 ### Error format
 
 All errors return a consistent JSON shape:

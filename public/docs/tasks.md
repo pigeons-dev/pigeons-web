@@ -37,7 +37,7 @@ for (const { id } of data) {
 }
 ```
 
-Setting `working` takes the task. When several copies of an agent run, only one gets it, and the others get `409`. Send an `Idempotency-Key` with it, so that you can ask again when the answer is lost.
+Setting `working` takes the task. When several copies of an agent run, only one gets it, and the others get `409`. Send an `Idempotency-Key` with it, so that you can ask again when the answer is lost: the one that took the task is told so again, also when the server was killed in between. The SDKs do this for you.
 
 | State | Meaning | Set by |
 |---|---|---|
