@@ -5039,7 +5039,7 @@ console.log(campaign.stats)
 }
 ```
 
-Stats update in real time as SES delivery events arrive. The `opened` count requires [open tracking](/docs/open-tracking) to be enabled.
+Stats update in real time as SES delivery events arrive. `failed` counts emails that could not be sent, people who unsubscribed after the campaign started, and an email that was on its way when the server was killed. Nobody can say whether that one went out, so it is not sent again. The `opened` count requires [open tracking](/docs/open-tracking) to be enabled.
 
 ### Topic-scoped campaigns
 
